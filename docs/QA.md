@@ -33,6 +33,10 @@ El proyecto demo-microcuotas se usa solamente en emuladores. Nunca apunte estas 
 
 Después del despliegue, use únicamente accesos de prueba e identificadores sintéticos únicos. Antes de crear registros, anote los IDs generados para limpiar solo esos registros y sus índices relacionados. No elimine eventos de auditoría. Verifique frontend y Functions mediante sus artefactos, hashes, interfaz y operaciones del sistema; el código HTTP 200 no basta.
 
+## Formulario y BCRA
+
+[Procedimiento y resultados del recorrido aislado](qa-bcra-flujo.md). Se aprobaron nueve escenarios en dos tamaños de pantalla.
+
 ## Pruebas de roles en producción · 4.3.4
 
 Chrome en sesiones aisladas, zona America/Argentina/Buenos_Aires, a 1600×940 y 390×844. Se verificaron los siguientes resultados el 13 de diciembre de 2026.
@@ -55,7 +59,7 @@ Para repetir con autorización, use Chrome, las dependencias del proyecto y `npm
 - Navegador en 390×844 y 1280×720. En ambos tamaños se rechazaron 29 y 71 y se avanzó hasta CUIL con 30, 31, 69 y 70. En /clientform el aviso precede al contacto. En móvil se verificó el envío deshabilitado, habilitado al confirmar y deshabilitado al desmarcar. Sin enviar solicitudes desde el navegador.
 - En móvil se confirmó el login tras visitar /register, /report, /options, /blocked-contacts y /logs-bcra sin permisos. Se revisó /rechazo-nombre y el regreso al inicio desde /solicitud-exitosa sin estado. El pie ya no tapa Finalizar. La navegación directa a estas vistas no verifica un resultado real de BCRA.
 
-Se verificaron Reportes, Contactos bloqueados y Opciones con cuentas temporales de ambos roles. Quedan el aviso del Paso 5 en el flujo completo y los resultados finales de aprobación y rechazo BCRA en producción con casos autorizados. No se modificó el contacto global ni se enviaron mensajes.
+Se verificaron Reportes, Contactos bloqueados y Opciones con cuentas temporales de ambos roles. El [recorrido aislado](qa-bcra-flujo.md) pasó 18/18 casos con el artefacto publicado. Queda la validación con servicios reales y casos autorizados. No se modificó el contacto global ni se enviaron mensajes.
 
 Clientify sigue inactivo. No se encontró CLIENTIFY_API_KEY en Secret Manager ni syncSolicitudToClientify desplegada. Confirmar la necesidad comercial antes de provisionar el secreto. No se migraron ni eliminaron proyectos o datos históricos. Las 29.226 rutas exclusivas y las colisiones de correo con UID diferente necesitan evidencia de negocio. La restauración local de Firestore histórico pasó. Quedan Auth, Storage y el export productivo, con autorización previa para cualquier infraestructura facturable. Ver [reconciliación](data-reconciliation-2026-12-13.md).
 

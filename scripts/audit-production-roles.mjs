@@ -52,6 +52,17 @@ for (const profile of profileSnapshot.docs) {
   profileAuthStatusByRole[role] = status;
 }
 
+// Firestore authorizes by users/{auth.uid}, not by the embedded uid field.
+const byDocumentId = new Map(profileSnapshot.docs.map(profile => [profile.id, profile.data()]));
+const enabledAccountsByDocumentRole = {};
+let mismatchedDocumentsWithAccount = 0;
+let mismatchedDocumentsWithCanonicalRole = 0;
+for (const [id, data] of byDocumentId) {
+  const uid = String(data.uid || id).trim();
+  if (uid !== id && byDocumentId.get(uid)?.role === data.role && data.role) {
+    mismatchedDocumentsWithCanonicalRole++;
+  }
+}
 const claimsRoleCounts = {};
 let authUserCount = 0;
 let authUsersWithProfileCount = 0;
@@ -60,6 +71,14 @@ do {
   const page = await auth.listUsers(1000, pageToken);
   authUserCount += page.users.length;
   for (const user of page.users) {
+    const profile = byDocumentId.get(user.uid);
+    if (profile) {
+      if (String(profile.uid || user.uid).trim() !== user.uid) mismatchedDocumentsWithAccount++;
+      if (!user.disabled) {
+        const documentRole = ["admin", "report", "user"].includes(profile.role) ? profile.role : "other";
+        enabledAccountsByDocumentRole[documentRole] = (enabledAccountsByDocumentRole[documentRole] || 0) + 1;
+      }
+    }
     if (profilesByUid.has(user.uid)) authUsersWithProfileCount += 1;
     const role = String(user.customClaims?.role || "none");
     claimsRoleCounts[role] = (claimsRoleCounts[role] || 0) + 1;
@@ -76,6 +95,9 @@ console.log(JSON.stringify({
   duplicateUidProfileCount: [...rolesByUid.keys()].reduce((count, uid) => count + Math.max(0, profileSnapshot.docs.filter((profile) => String(profile.data()?.uid || profile.id).trim() === uid).length - 1), 0),
   conflictingRoleUidCount: [...rolesByUid.values()].filter((roles) => roles.size > 1).length,
   profileDocUidMismatchCount,
+  mismatchedDocumentsWithAccount,
+  mismatchedDocumentsWithCanonicalRole,
+  enabledAccountsByDocumentRole,
   profilesWithoutAuthenticationAccount: profileWithoutAuthCount,
   profileAuthStatusByRole,
   profilesMissingUid: profileMissingUidCount,

@@ -45,6 +45,6 @@ La prueba de reglas se ejecutó en tests/firestore con FIRESTORE_EMULATOR_HOST=1
 
 Se autorizó FTPS explícito con el perfil Microcuotas y certificado verificado. Mantener TLS y usar únicamente el wrapper de Firebase. La automatización está activa con GitHub Actions y Cron Jobs en Hostinger. No se modificó main.
 
-Se verificaron Reportes, Contactos bloqueados y Opciones con cuentas temporales de ambos roles. Quedan el aviso del Paso 5 en el flujo completo y los resultados finales de aprobación y rechazo BCRA en producción con casos autorizados. No se modificó el contacto global ni se enviaron mensajes.
+Se verificaron Reportes, Contactos bloqueados y Opciones con cuentas temporales de ambos roles. El [recorrido aislado](qa-bcra-flujo.md) pasó 18/18 casos con el artefacto publicado. Queda la validación con servicios reales y casos autorizados. No se modificó el contacto global ni se enviaron mensajes.
 
 Clientify sigue inactivo. No se encontró CLIENTIFY_API_KEY en Secret Manager ni syncSolicitudToClientify desplegada. Confirmar la necesidad comercial antes de provisionar el secreto. No se migraron ni eliminaron proyectos o datos históricos. Las 29.226 rutas exclusivas y las colisiones de correo con UID diferente necesitan evidencia de negocio. La restauración local de Firestore histórico pasó. Quedan Auth, Storage y el export productivo, con autorización previa para cualquier infraestructura facturable. Ver [reconciliación](data-reconciliation-2026-12-13.md).

@@ -1,50 +1,26 @@
-# QA BCRA + Reglas de Edad
+# Pruebas del formulario y BCRA
 
-## Objetivo
-Validar que el flujo no apruebe menores de 30 años y que los errores de BCRA se manejen de forma resiliente (timeouts, respuestas no-JSON, errores 5xx/429).
+## Recorrido aislado de 4.3.4
 
-## Entorno
-- Usar un navegador con DevTools.
-- Usar CUIL real o de prueba.
-- Si se usa proxy en Firebase Functions, el frontend consume `/api/bcra` en el mismo dominio.
+El 13 de diciembre de 2026 se ejecutaron 18 casos en Chrome con el paquete de Actions 49132937752, fuente `26ffbcf`. Se verificaron los hashes del manifiesto antes de cargar el paquete. El navegador sirve los archivos locales con el origen del sitio, intercepta todas las peticiones y descarta las que no están previstas. Los datos son sintéticos. Las respuestas del BCRA, la consulta vacía de Firestore y el envío a submitSolicitud son simulados. No se crean cuentas ni se guardan solicitudes. Ningún código de prueba se incluye en el sitio.
 
-## Pruebas Manuales
-1. Caso OK (BCRA responde normal)
-1. Ingresar CUIL válido y avanzar hasta Paso4.
-1. Confirmar que aparece el nombre y permite continuar.
+Desde la raíz, con Chrome instalado y el artefacto de confianza extraído sin conversión de saltos de línea, ejecute
 
-1. Timeout / red intermitente
-1. Abrir DevTools > Network y activar "Offline".
-1. Ir a Paso4.
-1. Confirmar que aparece el error y el botón "Reintentar".
-1. Desactivar "Offline" y reintentar.
+    npm ci --prefix tests/production
+    node tests/production/flow-offline.mjs artifacts/staging/gh49132937752-lf
 
-1. Respuesta no JSON (HTML/XML)
-1. Usar un proxy local o override de respuesta en DevTools.
-1. Forzar que la respuesta sea `text/html` con un body HTML.
-1. Confirmar que aparece el error "No pudimos obtener tu nombre desde BCRA" con detalle.
+Las capturas quedan en `artifacts/qa/flow-*` fuera de Git. La prueba usa un contexto nuevo por caso. Si cambia el transporte Listen de Firestore, revise la simulación antes de interpretar un fallo de navegación.
 
-1. Errores 5xx / 429 (reintentos)
-1. Mockear el endpoint para responder 500 o 429 en el primer intento y 200 en el segundo.
-1. Verificar que el flujo recupera y muestra el nombre.
+| Caso | Resultado comprobado a 390×844 y 1600×940 |
+|---|---|
+| Situación normal | Paso 5, preaprobación, estado interno aceptada, evento de conversión único y texto del enlace a WhatsApp |
+| Mora actual o histórica | Dos rechazos con códigos diferenciados |
+| Sin productos o exceso de entidades | Dos rechazos con códigos diferenciados |
+| Historial de hace 15 meses | Rechazo por falta de datos recientes |
+| Falta el historial, falta la consulta actual o fallan ambas | Tres resultados pendientes con indicadores de verificación diferenciados, sin conversión ni enlace de continuación, con regreso al inicio |
 
-1. Timeout (AbortError)
-1. Simular un timeout/AbortError en el primer request (proxy o mock).
-1. Confirmar que el flujo reintenta y se recupera en el segundo intento.
+Se comprobó un único envío simulado por caso. El aviso de titularidad aparece antes de ambos campos. La casilla habilita el envío y volver a desmarcarla lo impide. Las fechas de evaluación se calculan en cada ejecución.
 
-## Nota para desarrollo local
-- Para desarrollo local podés definir `REACT_APP_BCRA_PROXY_URL` apuntando al emulator o a un proxy local.
+## Límites
 
-1. Edad mínima (defensiva)
-1. Acceder directo a `/paso5` con `birthdate` de 29 años.
-1. Completar teléfono y correo.
-1. Confirmar que bloquea con "Debes ser mayor de 30 años".
-
-## Evidencias
-- Capturas de pantalla del error y del flujo OK.
-- Log de consola con eventos `BCRA` en casos de error y reintento.
-
-## Resultados esperados
-- No se aprueban menores de 30 años.
-- BCRA tolera fallas temporales y recupera cuando la API responde.
-- Si la respuesta no es JSON, se muestra error con detalle y se registra en consola.
+El recorrido no certifica disponibilidad del proxy, respuestas externas ni persistencia real. Para la aceptación con servicios reales se necesitan casos de prueba autorizados que no involucren datos de clientes ni generen contactos comerciales. Mantener separada la prueba de errores y reintentos de `src/pages/__tests__/Paso4.bcra-fetch.test.jsx`.

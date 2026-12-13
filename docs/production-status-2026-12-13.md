@@ -26,10 +26,10 @@ El preflight de 4.3.3 pasó con -ValidateOnly. Coincidieron 14/16 hashes públic
 |---|---|---|---|
 | 6.1 Bloquear desde Reportes | Report.jsx, functions/identity.js, firestore.rules | Report, integración y reglas | API aprobada para lote admin e individual report. Conservó originales e índices, rechazó anónimo y user, confirmó idempotencia y lote atómico. UI aprobada en ambos roles. |
 | 6.2 Rango 30–70 | Paso2.jsx, src/utils/age.js, functions/services/age.js | Edades, cumpleaños, bisiestos y fechas imposibles | API, escritorio y móvil pasaron las seis edades. |
-| 6.3 Aviso previo | Paso5.jsx, ClientForm.jsx | Paso5 | Aviso visible antes de teléfono y correo en ClientForm en ambos tamaños. Falta llegar a Paso5 por el circuito completo. |
-| 6.4 Titularidad y antifraude | Paso5.jsx, functions/identity.js, conflictReason.js | Paso5, integración y reglas | Casilla probada. API rechazó omisión, falso y duplicado. Propagación verificada, conflicto entre CUIL probado en QA anterior. Falta recorrido completo con BCRA. |
-| 6.5 Tratamiento formal | Header.jsx, WhatsAppButton.jsx, Paso2–5, SolicitudExitosa.jsx | Pruebas de textos y resultados | Revisados inicio, errores, contacto, rechazo y enlaces sin enviar mensajes. Falta administración autenticada. |
-| 6.6 CUIL y saludo | Paso3.jsx, Rechazo-nombre.jsx, config/whatsapp.js | Revisión de textos en src | CUIL visible en formulario y rechazo. Sin saludo informal en enlaces revisados. Falta revisión privada. |
+| 6.3 Aviso previo | Paso5.jsx, ClientForm.jsx | Paso5 | Aviso visible antes de teléfono y correo en ClientForm en ambos tamaños. Paso 5 verificado desde el inicio en el paquete publicado con servicios simulados. |
+| 6.4 Titularidad y antifraude | Paso5.jsx, functions/identity.js, conflictReason.js | Paso5, integración y reglas | Casilla probada. API rechazó omisión, falso y duplicado. Propagación verificada, conflicto entre CUIL probado en QA anterior. Recorrido aislado aprobado. Falta integrar el BCRA real en la prueba. |
+| 6.5 Tratamiento formal | Header.jsx, WhatsAppButton.jsx, Paso2–5, SolicitudExitosa.jsx | Pruebas de textos y resultados | Revisados inicio, errores, contacto, rechazo y enlaces sin enviar mensajes. Revisados también menú, Reportes, bloqueos y Opciones con sesión. |
+| 6.6 CUIL y saludo | Paso3.jsx, Rechazo-nombre.jsx, config/whatsapp.js | Revisión de textos en src | CUIL visible en formulario y rechazo. Sin saludo informal en enlaces revisados. Revisadas las páginas administrativas y el mensaje de preaprobación sin abrir WhatsApp. |
 | 6.7 Agregar bloqueo | BlockedContacts.jsx | BlockedContacts.test.jsx prueba apertura y selección | Admin seleccionó los cuatro tipos y completó un alta por correo. |
 | 6.8 Fecha, motivo y origen | BlockedContacts.jsx, functions/identity.js | Integración y componentes | Listado, origen, motivo, actualización, fecha original y vínculo aprobados por API. Tabla y edición verificadas con admin. |
 
@@ -43,7 +43,7 @@ El preflight de 4.3.3 pasó con -ValidateOnly. Coincidieron 14/16 hashes públic
 
 ## Pendientes
 
-Se verificaron Reportes, Contactos bloqueados y Opciones con cuentas temporales de ambos roles. Quedan el aviso del Paso 5 en el flujo completo y los resultados finales de aprobación y rechazo BCRA en producción con casos autorizados. No se modificó el contacto global ni se enviaron mensajes.
+Se verificaron Reportes, Contactos bloqueados y Opciones con cuentas temporales de ambos roles. El [recorrido aislado](qa-bcra-flujo.md) pasó 18/18 casos con el artefacto publicado. Queda la validación con servicios reales y casos autorizados. No se modificó el contacto global ni se enviaron mensajes.
 
 Clientify sigue inactivo. No se encontró CLIENTIFY_API_KEY en Secret Manager ni syncSolicitudToClientify desplegada. Confirmar la necesidad comercial antes de provisionar el secreto. No se migraron ni eliminaron proyectos o datos históricos. Las 29.226 rutas exclusivas y las colisiones de correo con UID diferente necesitan evidencia de negocio. La restauración local de Firestore histórico pasó. Quedan Auth, Storage y el export productivo, con autorización previa para cualquier infraestructura facturable. Ver [reconciliación](data-reconciliation-2026-12-13.md).
 
@@ -68,7 +68,8 @@ Se generaron copias privadas en buckets con Public Access Prevention aplicado. S
 
 ## Roles, seguridad y dependencias
 
-- Auditoría productiva: 11 documentos `users`, con 8 perfiles `admin`, 2 `user` y 1 `report`; 7 UIDs distintos, 4 documentos con ID distinto al UID y ninguna colisión de rol entre documentos. El perfil `report` no se asoció a una cuenta Authentication vigente durante la prueba. No se normalizaron perfiles automáticamente.
+- La nueva auditoría de solo lectura distingue las cuentas habilitadas por ID de documento de los perfiles agrupados por UID. Los duplicados cotejados tienen el mismo rol que su perfil principal y no están vinculados a cuentas adicionales. Sin cambios de permisos. La política de limpieza de imágenes está activa y al revisar todavía no había imágenes con 24 horas de antigüedad.
+- Auditoría anterior a las pruebas de roles: 11 documentos `users`, con 8 perfiles `admin`, 2 `user` y 1 `report`; 7 UIDs distintos, 4 documentos con ID distinto al UID y ninguna colisión de rol entre documentos. El perfil `report` no se asoció a una cuenta Authentication vigente durante la prueba. No se normalizaron perfiles automáticamente.
 - La integración Clientify tiene código local, pero no está desplegada ni forma parte del flujo productivo activo observado. `CLIENTIFY_API_KEY` no está configurada en Secret Manager. Si el cliente confirma que la integración debe activarse, incorpore el secreto con `firebase functions:secrets:set CLIENTIFY_API_KEY --project microcuotas-dev` desde un terminal autenticado, configure los campos requeridos y agregue `syncSolicitudToClientify` al allowlist del wrapper. No registrar ni compartir el valor del secreto.
 - `.firebaserc` no conserva alias activos para proyectos antiguos. Las únicas referencias restantes a los IDs antiguos están en scripts de respaldo, comparación o simulación de solo lectura.
 - El wrapper de despliegue fuerza `microcuotas-dev`. `submitSolicitud` y Firestore Rules requieren que el manifiesto del build coincida con los bundles publicados; Firebase Hosting queda bloqueado porque el frontend productivo reside en Hostinger.
