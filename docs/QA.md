@@ -4,8 +4,8 @@
 
 Desde la raíz del repositorio:
 
-    npm test -- --watchAll=false --runInBand
-    npm run build
+    $env:CI = 'true'; npm test -- --watchAll=false --runInBand
+    $env:CI = 'true'; npm run build
     Push-Location functions; npm test; Pop-Location
     Push-Location tests/firestore; npm test; Pop-Location
 
@@ -32,11 +32,15 @@ El proyecto demo-microcuotas se usa solamente en emuladores. No apunte pruebas a
 ## QA productivo
 
 Después del despliegue, use únicamente accesos de prueba e identificadores sintéticos únicos. Antes de crear registros, anote los IDs generados para limpiar solo esos registros y sus índices relacionados. No elimine eventos de auditoría. Verifique frontend y Functions mediante sus artefactos, hashes, interfaz y operaciones del sistema; el código HTTP 200 no basta.
-## Ejecución verificada 2026-12-13
 
-- Frontend: 19 suites / 106 pruebas aprobadas; se usó `--forceExit` por manejadores asíncronos abiertos preexistentes al final de Jest.
-- Functions: 25 pruebas unitarias aprobadas; cinco pruebas con emulador se ejecutaron por separado y aprobaron 5/5.
-- Firestore Rules: 14/14 pruebas aprobadas en el emulador `demo-microcuotas`.
-- Build de producción: compilado correctamente; mantiene avisos ESLint y Browserslist.
-- Producción: QA sintético de bloqueo manual y bloqueo desde Reportes pasó y limpió solicitudes, contactos e índices de prueba. El QA de edad detectó que la Function actualmente publicada acepta 29 y 71 años; consulte el informe operativo antes de cualquier despliegue.
-- El QA visual y responsive en Hostinger sigue pendiente. No ejecute pruebas contra clientes reales.
+## Verificación de 4.3.3 el 13 de diciembre de 2026
+
+- Frontend 19 suites, 113/113 con Jest y --forceExit. Build local CI=true aprobado. Quedan avisos de Browserslist y fs.F_OK. No se verificó un job remoto de CI.
+- Functions 31/31 con las seis pruebas transaccionales. Reglas 14/14 contra el emulador ya activo en 127.0.0.1:8185.
+- QA productivo mediante scripts/qa-production-submission-age.mjs y scripts/qa-report-blocks.mjs. Se añadieron comprobaciones en memoria de titularidad ausente y falsa, CUIL repetido, edición, revocación y edición posterior sin reactivar. Se verificó la limpieza de solicitudes, perfiles, tres cuentas temporales por ejecución, contactos e índices de prueba. Se conservó la auditoría.
+- Navegador en 390×844 y 1280×720. En ambos tamaños se rechazaron 29 y 71 y se avanzó hasta CUIL con 30, 31, 69 y 70. En /clientform el aviso precede al contacto. En móvil se verificó el envío deshabilitado, habilitado al confirmar y deshabilitado al desmarcar. Sin enviar solicitudes desde el navegador.
+- En móvil se confirmó el login tras visitar /register, /report, /options, /blocked-contacts y /logs-bcra sin permisos. Se revisó /rechazo-nombre y el regreso al inicio desde /solicitud-exitosa sin estado. El pie ya no tapa Finalizar. La navegación directa a estas vistas no verifica un resultado real de BCRA.
+
+Para completar la aceptación hacen falta sesiones de navegador QA de admin y report, con datos sintéticos aislados. Verificar Reportes, CSV, desplegable, Opciones, configuración de contacto y resultados finales del circuito BCRA. No usar usuarios personales ni enviar mensajes comerciales. Las cuentas temporales de API se eliminaron y no tenían contraseña.
+
+Clientify sigue inactivo. No se encontró CLIENTIFY_API_KEY en Secret Manager ni syncSolicitudToClientify desplegada. Confirmar la necesidad comercial antes de provisionar el secreto. No se migraron ni eliminaron proyectos o datos históricos. Las 29.226 rutas exclusivas y las colisiones de correo con UID diferente necesitan evidencia de negocio. La restauración local de Firestore histórico pasó. Quedan Auth, Storage y el export productivo, con autorización previa para cualquier infraestructura facturable. Ver [reconciliación](data-reconciliation-2026-12-13.md).

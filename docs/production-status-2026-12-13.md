@@ -1,44 +1,39 @@
-# Estado de producción — 2026-12-13
+# Estado de producción del 13 de diciembre de 2026
 
-## Entorno y despliegues
+La versión 4.3.3 se publicó en [Hostinger](https://app.microcuotas.com.ar/) desde `54c6d619b026c9898a039faabab145d7ac37a113` en la rama `codex/microcuotas-4.3.2`. El ZIP local `artifacts/release/microcuotas_20261213_4.3.3_54c6d61.zip` tiene SHA-256 `7199ca5228c3cfa1e653adc625597d41d856cf97123d806921f3c94121fcd925`. El manifiesto `artifacts/release/manifest-20261213-54c6d61.json` incluye 16 entradas. Se transfirieron los cinco estáticos nuevos por FTPS, luego el manifiesto web y al final el HTML.
 
-- Producción Firebase: `microcuotas-dev` (Microcuotas-Dev). `default` y `prod` apuntan a ese único Project ID.
-- El sitio `https://app.microcuotas.com.ar` se sirve desde Hostinger.
-- `bcraProxy`, `submitSolicitud`, `manageBlockedContact`, `listBlockedContacts` y `blockSolicitudesFromReport` están desplegadas en `microcuotas-dev`, región `us-central1`, Node.js 22.
-- `blockSolicitudesFromReport`, `manageBlockedContact` y `listBlockedContacts` fueron desplegadas y probadas con datos sintéticos. `submitSolicitud` sigue siendo la versión previa.
-- El bundle de Hostinger no coincide con el build local y no incluye `titularidadConfirmada` ni `blockSolicitudesFromReport`. No se desplegaron `submitSolicitud` actualizado ni las reglas nuevas: antes hay que publicar el frontend compatible.
-- El perfil de FileZilla `Microcuotas` usa FTPS explícito. El certificado del servidor cambió; su huella nueva se comunicó al usuario para validación manual. No se enviarán credenciales ni se publicará hasta que confirme que FileZilla aceptó esa huella exacta y conectó. No se desactivará la validación TLS.
-- El artefacto estático 4.3.0 se preparó y respaldó, pero el sitio público no se declara actualizado. El despliegue de `submitSolicitud` y las reglas está bloqueado hasta publicar el bundle compatible.
-- `syncSolicitudToClientify` no se desplegó porque no existe el secreto `CLIENTIFY_API_KEY` en Secret Manager de producción.
+El único proyecto de producción es `microcuotas-dev`. Las reglas se publicaron junto con 4.3.1 (`983b9c9709fdf616047c68ad73952acc19f26486`). Con 4.3.2 (`1eb121ffd2b2acf8ac3e33c5ddd10c3afa364c88`) se actualizaron `submitSolicitud` y `manageBlockedContact` mediante el wrapper, con controles de hashes antes y después. Siguen activas `bcraProxy`, `blockSolicitudesFromReport` y `listBlockedContacts`. 4.3.3 solo modifica el frontend. No se publicaron índices. La CLI advirtió sobre la limpieza de imágenes. El repositorio gcf-artifacts tiene una política de eliminación a las 24 horas, pendiente de verificar su ejecución.
 
-## Cumplimiento funcional
+Para revertir el frontend, use `artifacts/release/microcuotas_20261213_4.3.2_1eb121f.zip` (SHA-256 `eca196647bb59fecc1f37c72c7886ae129194b0065c30e157020e4efdb0de6a3`). Verifique el ZIP, restaure por FTPS validado en `/public_html/app`, conserve los estáticos anteriores y cargue `index.html` al final. Verifique la versión y los hashes con el manifiesto de esa revisión. El rollback no se ejecutó. El respaldo inicial `artifacts/predeploy/public_html_app_20261213/` incluye .htaccess. Un ZIP antiguo con colisión de tamaño se omitió. Los manifiestos de respaldo de Firebase están en `artifacts/production-backup/`.
 
-| Requerimiento | Estado | Evidencia local y prueba | Producción / pendiente |
+El preflight de 4.3.3 pasó con -ValidateOnly. Coincidieron 14/16 hashes públicos, incluidos index.html, asset-manifest.json, main.d3a6ca75.js, main.3018d1f4.css y los mapas. Los dos PNG sin cambios difieren en bytes y se comprobaron píxel por píxel sin diferencias.
+
+## Matriz de aceptación de Alberto
+
+| Requisito implementado y publicado | Archivos principales | Prueba automatizada | Evidencia productiva y límites |
 |---|---|---|---|
-| Bloqueo permanente por CUIL, nombre, teléfono y correo hasta revocación administrativa | Implementado y verificado en producción | `functions/identity.js` (`manageBlockedContact`, `listBlockedContacts`); prueba productiva sintética de alta, listado, edición, revocación e índices | Alta, edición y revocación pasaron; ningún contacto sintético quedó activo |
-| Detectar distintos CUIL que comparten identificadores | Implementado en Functions | `functions/identity.js`, `functions/services/conflictReason.js`; pruebas unitarias, integración y QA antifraude | El flujo de rechazo y propagación se probó con sintéticos; faltan recorridos E2E visuales |
-| Bloquear desde Reportes y conservar la solicitud original | Función desplegada y verificada; interfaz pendiente de despliegue | `src/pages/Report.jsx`; `functions/identity.js` (`blockSolicitudesFromReport`); pruebas de idempotencia, atomicidad, permisos y preservación | Callable productiva pasó bloqueo masivo, idempotencia y fallo atómico; el bundle publicado aún no contiene la acción nueva |
-| Edad 30–70 inclusive, con cumpleaños y años bisiestos | Implementado localmente; pendiente de despliegue | `src/utils/age.js`, `functions/services/age.js`; unitarias cubren 29/30/31/69/70/71, fecha imposible, cumpleaños y 29 de febrero | En la UI pública se probó sin enviar solicitudes: 29 rechazado, 30 aceptado y 71 aceptado. La callable productiva actual también acepta 29 y 71. El nuevo backend y las reglas no se publicarán hasta cargar el frontend compatible |
-| Aviso antes de pedir teléfono y correo | Implementado localmente; pendiente de despliegue y validación visual | `src/pages/ClientForm.jsx`; prueba de titularidad en `Paso5.test.jsx` | No aparece en el bundle público actual; validar escritorio y móvil después de publicar |
-| Confirmación de titularidad y rechazo antifraude seguro | Implementado localmente; pendiente de despliegue | `src/pages/ClientForm.jsx`, `functions/identity.js`; las pruebas de integración rechazan confirmación ausente e identidades inconsistentes | La Function productiva aún no exige la confirmación; requiere publicar frontend y Functions en secuencia coordinada |
-| Tratamiento formal de usted | Implementado en textos del frontend local | Búsqueda de expresiones informales en `src` sin coincidencias de interfaz | Pendiente de publicación y revisión visual integral |
-| Eliminar «Hola» y usar «CUIL» donde corresponde | Implementado en interfaz local; no quedan coincidencias «Hola»/«DNI» en `src` | Búsqueda de textos de interfaz; los nombres de campos y contratos técnicos se preservan | Pendiente de publicación y validación visual |
-| Conservar fecha original del bloqueo | Implementado y verificado en producción | `functions/identity.js`; prueba de edición conserva `eventAt` | Pasó en QA productivo; también se registra fecha de actualización |
-| «Agregar bloqueo» como desplegable | Implementado localmente; pendiente de despliegue y validación visual | `src/pages/BlockedContacts.jsx` contiene `<details>/<summary>` | El sitio público aún muestra la versión anterior |
-| Mostrar motivo, tipo, identificadores y origen del bloqueo | Implementado en backend; UI local preparada | `functions/identity.js`, `functions/services/conflictReason.js`, `src/pages/BlockedContacts.jsx` | Motivo y origen se comprobaron en bloqueos sintéticos; revisar presentación visual tras publicación |
-| Operaciones antifraude transaccionales y reglas restrictivas | Implementado localmente; reglas pendientes de despliegue | `functions/identity.js`, `firestore.rules`; 5 pruebas de integración transaccional y 14 pruebas de reglas | Callable productiva probó atomicidad e idempotencia. Reglas nuevas no se desplegaron junto con el frontend incompatible |
+| 6.1 Bloquear desde Reportes | Report.jsx, functions/identity.js, firestore.rules | Report, integración y reglas | API aprobada para lote admin e individual report. Conservó originales e índices, rechazó anónimo y user, confirmó idempotencia y lote atómico. Falta UI autenticada. |
+| 6.2 Rango 30–70 | Paso2.jsx, src/utils/age.js, functions/services/age.js | Edades, cumpleaños, bisiestos y fechas imposibles | API, escritorio y móvil pasaron las seis edades. |
+| 6.3 Aviso previo | Paso5.jsx, ClientForm.jsx | Paso5 | Aviso visible antes de teléfono y correo en ClientForm en ambos tamaños. Falta llegar a Paso5 por el circuito completo. |
+| 6.4 Titularidad y antifraude | Paso5.jsx, functions/identity.js, conflictReason.js | Paso5, integración y reglas | Casilla probada. API rechazó omisión, falso y duplicado. Propagación verificada, conflicto entre CUIL probado en QA anterior. Falta recorrido completo con BCRA. |
+| 6.5 Tratamiento formal | Header.jsx, WhatsAppButton.jsx, Paso2–5, SolicitudExitosa.jsx | Pruebas de textos y resultados | Revisados inicio, errores, contacto, rechazo y enlaces sin enviar mensajes. Falta administración autenticada. |
+| 6.6 CUIL y saludo | Paso3.jsx, Rechazo-nombre.jsx, config/whatsapp.js | Revisión de textos en src | CUIL visible en formulario y rechazo. Sin saludo informal en enlaces revisados. Falta revisión privada. |
+| 6.7 Agregar bloqueo | BlockedContacts.jsx | BlockedContacts.test.jsx prueba apertura y selección | Publicado. Pendiente comprobar el desplegable con admin. |
+| 6.8 Fecha, motivo y origen | BlockedContacts.jsx, functions/identity.js | Integración y componentes | Listado, origen, motivo, actualización, fecha original y vínculo aprobados por API. Falta cotejar la tabla visualmente. |
 
-## Resultado de pruebas
+## Verificación
 
-- Frontend: 19 suites, 106/106 pruebas aprobadas.
-- Cloud Functions: 30/30 pruebas aprobadas con Firestore Emulator activo, incluidas transacciones, concurrencia, límites de edad y permisos.
-- Firestore Rules Emulator: 14/14 pruebas aprobadas en `demo-microcuotas`.
-- Build de producción React: completado. Permanecen avisos ESLint existentes y aviso de datos Browserslist antiguos.
-- QA productivo de bloqueo manual: alta/listado para los cuatro identificadores, edición sin modificar la fecha original, actualización de índices, revocación y limpieza; aprobado.
-- QA productivo de Reportes: bloqueo masivo, solicitud original preservada, identificadores propagados, motivo/fecha/origen, listado, idempotencia, fallo atómico, anónimo denegado y rol `user` denegado; aprobado. Hay un perfil `report` en Firestore, pero no se verificó una cuenta Authentication vigente asociada; el flujo de interfaz con ese rol permanece pendiente.
-- QA productivo de edad: en API, 29 y 71 fueron aceptadas por la versión desplegada; 30, 31, 69 y 70 también fueron aceptadas. En la UI pública se recorrió el inicio y Paso 2 con fechas sintéticas sin enviar una solicitud: 29 se rechazó, 30 y 71 avanzaron a Paso 3. No se crearon solicitudes ni índices con ese recorrido.
-- QA visual BrowserAct: el sitio abrió en el perfil QA en escritorio (captura local 1920×1080); se confirmaron los bundles públicos `main.9ef7c438.js` y `main.0be6138e.css`. El CTA de WhatsApp todavía usa «Gestioná» y «Hola». La versión del pie dice 4.3.0, pero no coincide con los bundles del release 4.3.0.
-- No se completó el E2E visual de los pasos con CUIL/contacto, admin/reportes, móvil, CSV, BCRA/WhatsApp ni Clientify. La pantalla administrativa requiere autenticación y no había sesión QA autenticada; el rol `report` sigue sin asociación autenticada verificada. El despliegue Hostinger sigue pendiente de confirmación de la huella FTPS.
+- Frontend 19 suites, 113/113 con Jest y --forceExit. Build local CI=true aprobado. Quedan avisos de Browserslist y fs.F_OK. No se verificó un job remoto de CI.
+- Functions 31/31 con las seis pruebas transaccionales. Reglas 14/14 contra el emulador ya activo en 127.0.0.1:8185.
+- QA productivo mediante scripts/qa-production-submission-age.mjs y scripts/qa-report-blocks.mjs. Se añadieron comprobaciones en memoria de titularidad ausente y falsa, CUIL repetido, edición, revocación y edición posterior sin reactivar. Se verificó la limpieza de solicitudes, perfiles, tres cuentas temporales por ejecución, contactos e índices de prueba. Se conservó la auditoría.
+- Navegador en 390×844 y 1280×720. En ambos tamaños se rechazaron 29 y 71 y se avanzó hasta CUIL con 30, 31, 69 y 70. En /clientform el aviso precede al contacto. En móvil se verificó el envío deshabilitado, habilitado al confirmar y deshabilitado al desmarcar. Sin enviar solicitudes desde el navegador.
+- En móvil se confirmó el login tras visitar /register, /report, /options, /blocked-contacts y /logs-bcra sin permisos. Se revisó /rechazo-nombre y el regreso al inicio desde /solicitud-exitosa sin estado. El pie ya no tapa Finalizar. La navegación directa a estas vistas no verifica un resultado real de BCRA.
+
+## Pendientes
+
+Para completar la aceptación hacen falta sesiones de navegador QA de admin y report, con datos sintéticos aislados. Verificar Reportes, CSV, desplegable, Opciones, configuración de contacto y resultados finales del circuito BCRA. No usar usuarios personales ni enviar mensajes comerciales. Las cuentas temporales de API se eliminaron y no tenían contraseña.
+
+Clientify sigue inactivo. No se encontró CLIENTIFY_API_KEY en Secret Manager ni syncSolicitudToClientify desplegada. Confirmar la necesidad comercial antes de provisionar el secreto. No se migraron ni eliminaron proyectos o datos históricos. Las 29.226 rutas exclusivas y las colisiones de correo con UID diferente necesitan evidencia de negocio. La restauración local de Firestore histórico pasó. Quedan Auth, Storage y el export productivo, con autorización previa para cualquier infraestructura facturable. Ver [reconciliación](data-reconciliation-2026-12-13.md).
 
 ## Consolidación y respaldos
 
@@ -54,7 +49,7 @@ Se generaron copias privadas en buckets con Public Access Prevention aplicado. S
 - `formulario-reactjs-f7217`: hay 29.181 rutas Firestore exclusivas de origen. En las 104 rutas compartidas, producción tiene la versión más reciente; no hay documentos compartidos más nuevos en el origen.
 - `microcuotas-e86ba`: hay 45 rutas exclusivas de origen. El único documento compartido es más reciente en producción.
 - Auth: no hay UIDs comunes entre producción y cada proyecto antiguo; se detectaron 4 colisiones de correo con UIDs distintos en cada comparación.
-- No se migraron registros históricos ni se copiaron usuarios o roles: la evidencia no permite distinguir datos faltantes de solicitudes eliminadas intencionalmente. La única limpieza productiva fue revocar un bloqueo sintético de QA y retirar sus índices, conservando el evento de auditoría.
+- No se migraron registros históricos ni se copiaron usuarios o roles: la evidencia no permite distinguir datos faltantes de solicitudes eliminadas intencionalmente. En la primera revisión se procedió a revocar un bloqueo sintético de QA y retirar sus índices, conservando el evento de auditoría.
 - Los respaldos de Firestore/Auth/Storage y las copias del sitio/build se encuentran en buckets privados; rutas y SHA-256 están en [el informe de reconciliación](data-reconciliation-2026-12-13.md). Los exports Firestore de ambas fuentes históricas se restauraron con coincidencia exacta de contenido en el emulador aislado.
 - No se migraron datos históricos: la evidencia no permite distinguir con certeza las solicitudes nunca migradas de eliminaciones intencionales, registros de prueba o históricos. Las colisiones de identidad y candidatos a duplicado quedan para revisión manual.
 - Los proyectos antiguos no se eliminaron. La restauración aislada cubrió Firestore histórico, pero no Authentication, Storage ni el export productivo. Cloud Run tampoco se pudo inventariar porque su API está deshabilitada en los proyectos antiguos. Aún no corresponde solicitar una eliminación irreversible.
@@ -65,20 +60,3 @@ Se generaron copias privadas en buckets con Public Access Prevention aplicado. S
 - La integración Clientify tiene código local, pero no está desplegada ni forma parte del flujo productivo activo observado. `CLIENTIFY_API_KEY` no está configurada en Secret Manager. Si el cliente confirma que la integración debe activarse, incorpore el secreto con `firebase functions:secrets:set CLIENTIFY_API_KEY --project microcuotas-dev` desde un terminal autenticado, configure los campos requeridos y agregue `syncSolicitudToClientify` al allowlist del wrapper. No registrar ni compartir el valor del secreto.
 - `.firebaserc` no conserva alias activos para proyectos antiguos. Las únicas referencias restantes a los IDs antiguos están en scripts de respaldo, comparación o simulación de solo lectura.
 - El wrapper de despliegue fuerza `microcuotas-dev`. `submitSolicitud` y Firestore Rules requieren que el manifiesto del build coincida con los bundles publicados; Firebase Hosting queda bloqueado porque el frontend productivo reside en Hostinger.
-
-## Pendientes que bloquean la finalización
-
-1. Confirmar en FileZilla la huella FTPS nueva exacta y avisar cuando haya conectado; luego publicar el artefacto por FTPS verificado. El preflight de solo validación se detiene ahora porque el sitio público referencia hashes/nombres de bundle anteriores.
-2. Comparar hashes del bundle publicado con `https://app.microcuotas.com.ar`.
-3. Desplegar `submitSolicitud` y las reglas después de que el gate confirme paridad frontend/backend.
-4. Probar visualmente todos los flujos y los roles `admin`/`report`, incluyendo móvil, CSV, WhatsApp y BCRA. Crear una cuenta temporal `report` solo si no existe una cuenta QA autenticable y retirarla al terminar, conservando el rastro permitido.
-5. Confirmar si Clientify es parte del flujo productivo vigente; su configuración queda aislada y no bloquea la publicación principal.
-6. Documentar la resolución manual de los registros exclusivos/colisiones y solicitar autorización de eliminación de los proyectos antiguos únicamente después de cerrar las limitaciones de recuperación e inventario.
-
-## Corrección BCRA local posterior al artefacto 4.3.0
-
-- La versión fuente es ahora 4.3.1. Se corrigieron los escenarios sintéticos determinísticos para que el flujo evalúe la respuesta mock real en vez de convertir todos los rechazos en «muchos productos activos». Los períodos mock se calculan respecto de la fecha actual para que mora activa e histórica sigan dentro de la ventana de 12 meses.
-- El escenario sin períodos actuales ni históricos se clasifica como `bcra_sin_productos`. Las pruebas cubren CUIL sintéticos 20303948092–20303948095 y comprueban que no se llamen servicios externos.
-- Verificación local: frontend 19 suites / 110 pruebas; Functions 30/30 con Firestore Emulator; reglas 14/14; build de producción 4.3.1 completado. El build sigue mostrando advertencias ESLint preexistentes en `Header-Loged.jsx`, `Register.jsx`, `Report.jsx` y `solicitudes.js`; con `CI=true` esas advertencias hacen fallar el build.
-- El build 4.3.1 genera `main.b2685741.js` y `main.a24bec25.css`. Está empaquetado en un ZIP local con manifiesto verificado, pero no publicado; producción aún sirve `main.9ef7c438.js` / `main.0be6138e.css`. El artefacto 4.3.0 existente no incluye esta corrección.
-- Sin escrituras productivas ni despliegues nuevos en esta etapa. La publicación y el despliegue backend continúan bloqueados hasta la confirmación de conexión FTPS con la huella exacta y la validación del manifiesto contra el bundle publicado.

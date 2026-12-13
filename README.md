@@ -15,7 +15,7 @@ microcuotas-dev es el único proyecto Firebase autorizado para operaciones produ
 
 El frontend se publica en Hostinger. El bloque hosting de firebase.json no es el mecanismo operativo para publicar app.microcuotas.com.ar.
 
-El estado de publicación, las validaciones productivas, la conciliación de datos y los pendientes están registrados en [docs/production-status-2026-12-13.md](docs/production-status-2026-12-13.md). La UI y las Functions nuevas están en el árbol local; el frontend de Hostinger todavía requiere publicación y validación de hashes antes de activar la validación antifraude nueva.
+El estado de publicación, las validaciones productivas, la conciliación de datos y los pendientes están registrados en [docs/production-status-2026-12-13.md](docs/production-status-2026-12-13.md) y [docs/HANDOVER.md](docs/HANDOVER.md). El release 4.3.3 está publicado en Hostinger; `submitSolicitud` y las reglas de Firestore están desplegadas en `microcuotas-dev` después de validar los hashes públicos.
 
 ## Flujos principales
 
@@ -55,13 +55,13 @@ Use el wrapper que fuerza el proyecto productivo y el hook de validación:
 
 Para desplegar `submitSolicitud` y las reglas después de publicar el frontend y verificar sus hashes:
 
-    .\scripts\deploy-firebase-production.ps1 -Only functions:submitSolicitud,firestore:rules -FrontendReleaseManifest .\artifacts\release\manifest-20261213-final.json
+    .\scripts\deploy-firebase-production.ps1 -Only functions:submitSolicitud,firestore:rules -FrontendReleaseManifest .\artifacts\release\manifest-20261213-54c6d61.json
 
 No despliegue Firestore ni Functions con un destino distinto de microcuotas-dev. Consulte docs/PRODUCTION.md para el procedimiento de verificación y rollback.
 
 ## Datos de prueba BCRA
 
-Estos CUIL están reservados para las respuestas determinísticas de test y no representan clientes:
+Las respuestas determinísticas siguientes solo se habilitan con NODE_ENV=test. No use estos valores en producción.
 
 - 20303948091: aprobada.
 - 20303948092: demasiados productos activos.
