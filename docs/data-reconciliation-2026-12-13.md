@@ -94,7 +94,23 @@ Se restauraron las dos copias Firestore históricas en el emulador local aislado
 - `microcuotas-e86ba`: 46/46 documentos recuperados y contenido exacto coincidente.
 - `formulario-reactjs-f7217`: 29.285/29.285 documentos recuperados y contenido exacto coincidente en las nueve colecciones.
 
-El emulador se detuvo al terminar. No se restauraron en una cuenta temporal los exports de Authentication, Storage ni el export nativo de producción.
+### Recuperación local adicional del 13 de diciembre
+
+| Respaldo | Comprobación | Resultado |
+|---|---|---|
+| Firestore productivo | Tamaño y MD5 de los 836 objetos, importación nativa con `--seed_from_export` en la interfaz de bucle local con reglas de denegación | Las nueve colecciones coincidieron con la tabla del respaldo, 104.352 documentos |
+| Authentication | SHA-256 y tamaño de cada export contra su manifiesto, importación y lectura paginada en estados independientes del emulador | 11.388, 27.227 y 4 cuentas. Cero errores de importación y diferencias en los campos cotejados |
+| Storage histórico | Tamaño y MD5 de descarga y lectura posterior en la capa de almacenamiento del emulador | 81 objetos y 147.892.133 bytes recuperados. Se comprobaron nombres y contenido |
+
+Para repetir la verificación de cuentas, instale las dependencias con `npm ci --prefix tests/firestore` y ejecute `node scripts/verify-auth-recovery.cjs EXPORT MANIFIESTO` con las rutas privadas de cada par. El script usa las clases internas de firebase-tools 13.35.1 en memoria, sin abrir puertos. Compara UID, correo, verificación, estado deshabilitado, hash, salt, fechas de creación y última sesión y referencias de proveedor. No imprime cuentas individuales. Los archivos de origen deben mantenerse fuera del repositorio.
+
+El ensayo no valida contraseñas mediante inicios de sesión, configuración de proveedores, permisos de buckets, enlaces de descarga ni una restauración de nube a nube. En Firestore se contrastaron los totales por colección, sin cotejar campo por campo con la base en vivo. Se detuvo el emulador y se retiraron los archivos temporales creados para la prueba.
+
+### Cruce de los respaldos recuperados
+
+Las 14.260 solicitudes históricas y las 8.895 del export de producción tenían CUIL y fecha comparables. No coincidieron IDs de solicitudes entre los orígenes y producción ni pares de CUIL y timestamp con precisión de milisegundo. Tampoco se repitió ese par dentro del conjunto histórico. Las 7.148 referencias de propietario presentes enlazaron con cuentas del respaldo histórico correspondiente. Las dos fuentes antiguas no comparten rutas entre sí.
+
+Los cuatro correos en conflicto corresponden al mismo conjunto en ambas fuentes. Esto exige verificar la titularidad antes de resolver cualquier vinculación. La ausencia de coincidencias exactas no demuestra que los registros deban migrarse. Mantener el archivo separado hasta contar con evidencia de retención, bajas y procedencia por lote.
 
 No se migró ningún documento histórico ni usuario a producción. La ausencia de una ruta no demuestra que una solicitud deba reactivarse; los registros coincidentes, repetidos o ambiguos quedan para revisión manual. Los proyectos históricos no se eliminaron.
 

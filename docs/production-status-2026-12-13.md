@@ -45,11 +45,11 @@ El preflight de 4.3.3 pasó con -ValidateOnly. Coincidieron 14/16 hashes públic
 
 Se verificaron Reportes, Contactos bloqueados y Opciones con cuentas temporales de ambos roles. El [recorrido aislado](qa-bcra-flujo.md) pasó 18/18 casos con el artefacto publicado. Queda la validación con servicios reales y casos autorizados. No se modificó el contacto global ni se enviaron mensajes.
 
-Clientify sigue inactivo. No se encontró CLIENTIFY_API_KEY en Secret Manager ni syncSolicitudToClientify desplegada. Confirmar la necesidad comercial antes de provisionar el secreto. No se migraron ni eliminaron proyectos o datos históricos. Las 29.226 rutas exclusivas y las colisiones de correo con UID diferente necesitan evidencia de negocio. La restauración local de Firestore histórico pasó. Quedan Auth, Storage y el export productivo, con autorización previa para cualquier infraestructura facturable. Ver [reconciliación](data-reconciliation-2026-12-13.md).
+Clientify sigue inactivo. No se encontró CLIENTIFY_API_KEY en Secret Manager ni syncSolicitudToClientify desplegada. Confirmar la necesidad comercial antes de provisionar el secreto. No se migraron ni eliminaron proyectos o datos históricos. Las 29.226 rutas exclusivas y las colisiones de correo con UID diferente necesitan evidencia de negocio. Se comprobó la recuperación local de los tres respaldos de Firestore y Authentication y de los objetos de Storage. No se crearon recursos en la nube. Ver [reconciliación](data-reconciliation-2026-12-13.md).
 
 ## Consolidación y respaldos
 
-Se generaron copias privadas en buckets con Public Access Prevention aplicado. Se verificaron hashes y se ensayó la recuperación de los dos exports históricos de Firestore en un emulador local aislado. No se ejecutó una restauración de nube a nube ni se restauraron Authentication, Storage o el export productivo en un proyecto independiente.
+Se generaron copias privadas en buckets con Public Access Prevention aplicado. Se verificaron hashes y se recuperaron los datos en emuladores locales aislados. El [informe de recuperación](data-reconciliation-2026-12-13.md) detalla las verificaciones y los límites de la prueba.
 
 | Recurso | Producción | `formulario-reactjs-f7217` | `microcuotas-e86ba` |
 |---|---:|---:|---:|
@@ -64,7 +64,7 @@ Se generaron copias privadas en buckets con Public Access Prevention aplicado. S
 - No se migraron registros históricos ni se copiaron usuarios o roles: la evidencia no permite distinguir datos faltantes de solicitudes eliminadas intencionalmente. En la primera revisión se procedió a revocar un bloqueo sintético de QA y retirar sus índices, conservando el evento de auditoría.
 - Los respaldos de Firestore/Auth/Storage y las copias del sitio/build se encuentran en buckets privados; rutas y SHA-256 están en [el informe de reconciliación](data-reconciliation-2026-12-13.md). Los exports Firestore de ambas fuentes históricas se restauraron con coincidencia exacta de contenido en el emulador aislado.
 - No se migraron datos históricos: la evidencia no permite distinguir con certeza las solicitudes nunca migradas de eliminaciones intencionales, registros de prueba o históricos. Las colisiones de identidad y candidatos a duplicado quedan para revisión manual.
-- Los proyectos antiguos no se eliminaron. La restauración aislada cubrió Firestore histórico, pero no Authentication, Storage ni el export productivo. Cloud Run tampoco se pudo inventariar porque su API está deshabilitada en los proyectos antiguos. Aún no corresponde solicitar una eliminación irreversible.
+- Los proyectos antiguos no se eliminaron. La recuperación local no prueba el inicio de sesión ni la configuración de un proyecto independiente en la nube. Cloud Run tampoco se pudo inventariar porque su API está deshabilitada en los proyectos antiguos. Aún no corresponde solicitar una eliminación irreversible.
 
 ## Roles, seguridad y dependencias
 
