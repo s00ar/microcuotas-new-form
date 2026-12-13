@@ -6,7 +6,6 @@ const { isAgeAllowed } = require("./services/age");
 
 const db = admin.firestore();
 const TYPES = ["nombre", "email", "telefono", "cuil"];
-const TEST_CUIL = "20303948091";
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
 const text = (value) => String(value ?? "").trim();
@@ -185,7 +184,7 @@ const submitSolicitud = async (rawPayload) => {
       .map((item) => item.data()?.timestamp?.toMillis?.() || 0);
     const lastUsedAt = Math.max(cuilClaim?.lastUsedAt?.toMillis?.() || 0, ...historicalCuilDates, 0);
     const recentCuil =
-      payload.cuil !== TEST_CUIL && lastUsedAt > 0 && now.toMillis() - lastUsedAt < THIRTY_DAYS_MS;
+      lastUsedAt > 0 && now.toMillis() - lastUsedAt < THIRTY_DAYS_MS;
 
     if (recentCuil && !activeBlock && conflictingClaims.length === 0 && historicalConflicts.length === 0) {
       return { outcome: "recent" };
@@ -371,7 +370,7 @@ const manageBlockedContact = async (data, context) => {
       createdAt: oldData.createdAt || now,
       updatedAt: now,
       updatedBy: context.auth.uid,
-    });
+    }, { merge: true });
     if (active) {
       identifiers.forEach((item) => tx.set(db.collection("blockedIdentifiers").doc(item.id), {
         type: item.type,

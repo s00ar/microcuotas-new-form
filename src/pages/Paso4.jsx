@@ -655,7 +655,7 @@ function Paso4() {
       setBcraDeudaHistoricaVerificada(false);
 
       try {
-        const mockScenario = MOCK_BCRA_RESPONSES[normalizedCuil];
+        const mockScenario = process.env.NODE_ENV === "test" ? MOCK_BCRA_RESPONSES[normalizedCuil] : undefined;
         if (mockScenario !== undefined) {
           if (mockScenario && typeof mockScenario === "object" && "error" in mockScenario) {
             const errorMessage = mockScenario.error || "Error en la consulta simulada al BCRA.";

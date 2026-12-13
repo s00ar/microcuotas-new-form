@@ -109,14 +109,30 @@ const assert = (condition, message) => {
 };
 let createdRequestIds = [];
 let cleanupVerified = false;
-let adminToken = null;
+const accounts = [];
+async function createQaSession(role) {
+  const uid = prefix + "_" + role;
+  const ref = db.collection("users").doc(uid);
+  if ((await ref.get()).exists) throw new Error("Perfil QA ya existente");
+  await auth.createUser({ uid });
+  accounts.push({ uid, ref });
+  await ref.create({ uid, role, qaMarker: prefix });
+  return getIdToken(uid);
+}
 
 try {
-  const adminProfile = await db.collection("users").where("role", "==", "admin").limit(1).get();
-  if (adminProfile.empty) throw new Error("No hay un perfil admin productivo para el QA autorizado.");
-  const adminUid = adminProfile.docs[0].data()?.uid || adminProfile.docs[0].id;
-  await auth.getUser(adminUid);
-  adminToken = await getIdToken(adminUid);
+  for (const [id, { type, value }] of identifiers) {
+    const field = type === "nombre" ? "nombreCompleto" : type;
+    const [block, claim, matches] = await Promise.all([
+      db.collection("blockedIdentifiers").doc(id).get(),
+      db.collection("identityClaims").doc(id).get(),
+      db.collection("clientes").where(field, "==", value).limit(1).get(),
+    ]);
+    assert(!block.exists && !claim.exists && matches.empty, "Colision de identificadores QA");
+  }
+  const adminToken = await createQaSession("admin");
+  const reportToken = await createQaSession("report");
+  const userToken = await createQaSession("user");
 
   const requestRefs = requests.map(({ id }) => db.collection("clientes").doc(id));
   const existing = await Promise.all(requestRefs.map((ref) => ref.get()));
@@ -183,53 +199,23 @@ try {
   assert(anonymousDenied, "La llamada anónima no fue rechazada.");
   console.log("OK rechazo de usuario anónimo.");
 
-  const reportProfile = await db.collection("users").where("role", "==", "report").limit(1).get();
-  if (!reportProfile.empty) {
-    const reportUid = reportProfile.docs[0].data()?.uid || reportProfile.docs[0].id;
-    try {
-      await auth.getUser(reportUid);
-      const reportToken = await getIdToken(reportUid);
-      const reportRetry = await call("blockSolicitudesFromReport", {
-        solicitudIds: [requests[0].id],
-        reason,
-      }, reportToken);
-      assert(reportRetry.results[0].status === "already_blocked", "El rol report no pudo ejecutar el bloqueo permitido.");
-      console.log("OK autorización del rol report.");
-    } catch (error) {
-      if (error.code === "auth/user-not-found") console.log("SKIP rol report: el perfil no tiene cuenta Authentication vigente.");
-      else throw error;
-    }
-  } else {
-    console.log("SKIP rol report: no existe perfil de ese rol en producción.");
+  for (const [name, token, data] of [
+    ["blockSolicitudesFromReport", userToken, { solicitudIds: [requests[2].id], reason }],
+    ["listBlockedContacts", reportToken, {}],
+    ["manageBlockedContact", reportToken, { action: "revoke", id: contactIds[0] }],
+  ]) {
+    const status = await call(name, data, token).then(() => "ALLOWED", error => error.status);
+    assert(status === "PERMISSION_DENIED", "Permisos incorrectos en " + name);
   }
-
-  const userProfile = await db.collection("users").where("role", "==", "user").limit(1).get();
-  if (!userProfile.empty) {
-    const userUid = userProfile.docs[0].data()?.uid || userProfile.docs[0].id;
-    try {
-      await auth.getUser(userUid);
-      const userToken = await getIdToken(userUid);
-      let denied = false;
-      try {
-        await call("blockSolicitudesFromReport", { solicitudIds: [requests[2].id], reason }, userToken);
-      } catch (error) {
-        denied = error.status === "PERMISSION_DENIED";
-      }
-      assert(denied, "El rol user pudo bloquear solicitudes desde Reportes.");
-      console.log("OK rechazo del rol user.");
-    } catch (error) {
-      if (error.code === "auth/user-not-found") console.log("SKIP rol user: el perfil no tiene cuenta Authentication vigente.");
-      else throw error;
-    }
-  } else {
-    console.log("SKIP rol user: no existe perfil de ese rol en producción.");
-  }
+  const single = await call("blockSolicitudesFromReport", { solicitudIds: [requests[2].id], reason }, reportToken);
+  assert(single.results[0].status === "blocked", "Fallo del bloqueo individual report");
+  console.log("OK bloqueo individual report y restricciones report/user");
 } finally {
   try {
     const qaContactSet = new Set(contactIds);
     const cleanupIdentifierIds = new Set();
     const batch = db.batch();
-    const eventRefs = new Map();
+
     let writeCount = 0;
 
     for (const contactId of contactIds) {
@@ -246,7 +232,7 @@ try {
         if (event.data()?.reason !== reason || event.data()?.source !== "report") {
           throw new Error("Limpieza bloqueada: el evento de auditoría no coincide exactamente con los marcadores QA.");
         }
-        eventRefs.set(event.ref.path, event.ref);
+
       }
       batch.delete(contactRef);
       writeCount += 1;
@@ -265,15 +251,11 @@ try {
       });
       writeCount += 1;
     } else {
-      batch.delete(identifierRef);
+      batch.delete(identifierRef, { lastUpdateTime: identifier.updateTime });
       writeCount += 1;
     }
     }
 
-    for (const eventRef of eventRefs.values()) {
-      batch.delete(eventRef);
-      writeCount += 1;
-    }
     for (const requestId of createdRequestIds) {
       const requestRef = db.collection("clientes").doc(requestId);
       const request = await requestRef.get();
@@ -289,14 +271,21 @@ try {
       ...contactIds.map((id) => db.collection("blockedContacts").doc(id).get()),
       ...[...cleanupIdentifierIds].map((id) => db.collection("blockedIdentifiers").doc(id).get()),
     ]);
-    const remainingAudits = await Promise.all(contactIds.map((id) =>
-      db.collection("antifraudEvents").where("blockedContactId", "==", id).get()
-    ));
-    cleanupVerified = remaining.every((snapshot) => !snapshot.exists) && remainingAudits.every((snapshot) => snapshot.empty);
+    cleanupVerified = remaining.every((snapshot) => !snapshot.exists);
     if (!cleanupVerified) throw new Error("No se pudieron limpiar todos los registros sintéticos.");
-    console.log("OK limpieza de solicitudes, bloqueos, índices y auditoría sintéticos.");
+    console.log("OK limpieza de solicitudes, bloqueos e indices QA. Auditoria conservada.");
   } finally {
+    const cleanup = await Promise.allSettled(accounts.map(async ({ uid, ref }) => {
+      await auth.deleteUser(uid);
+      const profile = await ref.get();
+      if (profile.data()?.qaMarker === prefix) await ref.delete({ lastUpdateTime: profile.updateTime });
+      assert(!(await ref.get()).exists, "Perfil temporal pendiente");
+      const removed = await auth.getUser(uid).then(() => false, error => error.code === "auth/user-not-found");
+      assert(removed, "Cuenta temporal pendiente");
+    }));
     await app.delete();
+    assert(cleanup.every(item => item.status === "fulfilled"), "Revisar cuentas " + prefix);
+    console.log("OK limpieza de cuentas QA", accounts.length);
   }
 }
 

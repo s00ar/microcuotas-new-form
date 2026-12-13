@@ -1,20 +1,12 @@
 import React, { useEffect, useState } from "react";
-import { useAuthState } from "react-firebase-hooks/auth";
-import { Link, useNavigate } from "react-router-dom";
-import {
-auth,
-registerWithEmailAndPassword,
-db,
-fetchContactsData
-} from "../firebase";
-import { query, collection, getDocs, where } from "firebase/firestore";
+import { Link } from "react-router-dom";
+import { auth, registerWithEmailAndPassword } from "../firebase";
 import "../css/Register.css";
 
 function Register() {
 const [email, setEmail] = useState("");
 const [password, setPassword] = useState("");
 const [name, setName] = useState("");
-const [user, loading, error] = useAuthState(auth);
 const [role, setRole] = useState(""); // default role is user
 const [isPasswordSecure, setIsPasswordSecure] = useState(false);
 const [disabled, setDisabled] = useState(true);
@@ -64,26 +56,6 @@ const register = () => {
 };
 
   
-const navigate = useNavigate();
-
-
-const checkAuth = async () => {
-    if (!user) return navigate("/login");
-
-    const uid = user && user.uid;
-    const q = query(collection(db, "users"), where("uid", "==", uid));
-    const doc = await getDocs(q);
-     const data = [];
-     doc.forEach((doc) => {
-       data.push(doc.data());
-     });
-    if (!data.role === "admin") return navigate("/login");
-    let rows = await fetchContactsData()
-  };
-
-  useEffect(() => {
-    checkAuth();
-  }, []);
   useEffect(() => {
     if (name && email && password && role && isPasswordSecure) {
     setDisabled(false);

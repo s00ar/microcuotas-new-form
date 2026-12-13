@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import Logo from '../assets/logo_textoblanco_fondotransp.png';
@@ -20,7 +20,7 @@ function Header() {
   };
 return (
 <div className="header">
-    <img className="admin__logo" src={Logo} />
+    <img className="admin__logo" src={Logo} alt="Micro Cuotas" />
       <div className="barra-navegacion">        
         {/* if the user is logged show logout if not show show login */}
             {user ? (

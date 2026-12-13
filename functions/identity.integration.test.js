@@ -103,6 +103,14 @@ test("concurrent Report calls create one block and do not reactivate an administ
   const contactId = "report_" + solicitudId;
   const contactBeforeRevoke = (await db.collection("blockedContacts").doc(contactId).get()).data();
   const eventAtBeforeRevoke = contactBeforeRevoke.eventAt.toMillis();
+  await identity.manageBlockedContact({
+    action: "update", id: contactId,
+    contact: { ...contactBeforeRevoke, reason: "Revisión administrativa" },
+  }, adminRole);
+  const edited = (await db.collection("blockedContacts").doc(contactId).get()).data();
+  assert.equal(edited.solicitudId, solicitudId);
+  assert.equal(edited.eventAt.toMillis(), eventAtBeforeRevoke);
+  assert.equal(edited.reason, "Revisión administrativa");
   await identity.manageBlockedContact({ action: "revoke", id: contactId }, adminRole);
   const revoked = (await db.collection("blockedContacts").doc(contactId).get()).data();
   assert.equal(revoked.active, false);
@@ -149,6 +157,12 @@ test("rejects users without admin/report role and rejects invalid age or missing
     () => identity.submitSolicitud(makeSolicitud({ titularidadConfirmada: false })),
     (error) => error.details?.reason === "ownership_not_confirmed"
   );
+});
+
+test("the former synthetic CUIL follows the same 30-day window", skipOptions, async () => {
+  const payload = makeSolicitud({ cuil: "20303948091", titularidadConfirmada: true });
+  await identity.submitSolicitud(payload);
+  await assert.rejects(() => identity.submitSolicitud(payload), error => error.details?.reason === "recent_cuil");
 });
 
 test("concurrent requests sharing an identifier cannot both be accepted", skipOptions, async () => {

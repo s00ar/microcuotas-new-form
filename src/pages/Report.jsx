@@ -4,16 +4,14 @@ import {
   auth,
   db,
   fetchContactsData,
-  logout,
   ensureUserProfileDocument,
   functions,
 } from "../firebase";
 import firebaseConfig from "../firebase";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { doc, updateDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import "../css/Report.css";
-import Logo from "../assets/logo_textoblanco_fondotransp.png";
 import { useGlobalLoadingEffect } from "../components/GlobalLoadingProvider";
 import {
   formatSolicitudEstadoLabel,
@@ -21,18 +19,6 @@ import {
 } from "../config/solicitud";
 
 import Banner from "../components/Header-Loged";
-
-const iconStyle = {
-  cursor: "pointer",
-};
-
-const headerStyle = {
-  padding: "10px",
-  display: "flex",
-  flexDirection: "row",
-  justifyContent: "space-between",
-  alignItems: "center",
-};
 
 const normalizeText = (value) => String(value || "").toLowerCase().trim();
 
@@ -449,19 +435,16 @@ const mergeClientesById = (existing = [], incoming = []) => {
   );
 };
 
-const clearReportCache = () => {
-  try {
-    const keysToRemove = [];
-    for (let i = 0; i < localStorage.length; i += 1) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith(CACHE_KEY_PREFIX)) {
-        keysToRemove.push(key);
-      }
-    }
-    keysToRemove.forEach((key) => localStorage.removeItem(key));
-  } catch (error) {
-    console.warn("No se pudo limpiar el cache local del reporte:", error);
-  }
+const sorters = {
+  sortByIdAscend: (a, b) => String(a.cuil || "").localeCompare(String(b.cuil || "")),
+  sortByNombreAscend: (a, b) => String(a.nombre || "").localeCompare(String(b.nombre || "")),
+  sortByApellidoAscend: (a, b) => String(a.apellido || "").localeCompare(String(b.apellido || "")),
+  sortByTelefonoAscend: (a, b) => String(a.telefono || "").localeCompare(String(b.telefono || "")),
+  sortByEmailAscend: (a, b) => String(a.email || "").localeCompare(String(b.email || "")),
+  sortByFechaSolicitudAscend: (a, b) =>
+    (a._timestampDate?.getTime() || 0) - (b._timestampDate?.getTime() || 0),
+  sortByFechaSolicitudDescend: (a, b) =>
+    (b._timestampDate?.getTime() || 0) - (a._timestampDate?.getTime() || 0),
 };
 
 export default function Admin() {
@@ -481,14 +464,12 @@ export default function Admin() {
   const [busquedaGeneral, setBusquedaGeneral] = useState("");
   const [debouncedBusqueda, setDebouncedBusqueda] = useState("");
   const [isLoadingData, setIsLoadingData] = useState(false);
-  const [isPurgingOld, setIsPurgingOld] = useState(false);
   const [isPrefetchingOld, setIsPrefetchingOld] = useState(false);
   const [hasMoreData, setHasMoreData] = useState(false);
   const lastFetchedCursorRef = useRef(null);
   const prefetchInFlightRef = useRef(false);
   const backgroundRunIdRef = useRef(0);
   const lastFetchParamsRef = useRef({ start: undefined, end: undefined });
-  const purgeRunRef = useRef(false);
   const [currentCacheKey, setCurrentCacheKey] = useState(null);
   const [editingMotivoId, setEditingMotivoId] = useState(null);
   const [editingMotivoValue, setEditingMotivoValue] = useState("");
@@ -509,7 +490,7 @@ export default function Admin() {
   const bcraHealthRef = useRef(bcraHealth);
   const authInfoRef = useRef({ uid: null, role: null });
 
-  useGlobalLoadingEffect(loading || isLoadingData || isPurgingOld);
+  useGlobalLoadingEffect(loading || isLoadingData);
 
   useEffect(() => {
     bcraHealthRef.current = bcraHealth;
@@ -756,7 +737,7 @@ export default function Admin() {
         setIsLoadingData(false);
       }
     },
-    [setFullClientesData, setIsLoadingData, setPage, fetchContactsData, setCurrentCacheKey]
+    [setFullClientesData, setIsLoadingData, setPage, setCurrentCacheKey]
   );
 
   useEffect(() => {
@@ -769,17 +750,7 @@ export default function Admin() {
       return;
     }
 
-    let cancelled = false;
-
-    const run = async () => {
-      await loadClientes({ force: true });
-    };
-
-    run();
-
-    return () => {
-      cancelled = true;
-    };
+    void loadClientes({ force: true });
   }, [loading, user, navigate, loadClientes]);
 
   useEffect(() => {
@@ -1217,18 +1188,6 @@ export default function Admin() {
     }
   };
 
-  const sorters = {
-    sortByIdAscend: (a, b) => String(a.cuil || "").localeCompare(String(b.cuil || "")),
-    sortByNombreAscend: (a, b) => String(a.nombre || "").localeCompare(String(b.nombre || "")),
-    sortByApellidoAscend: (a, b) => String(a.apellido || "").localeCompare(String(b.apellido || "")),
-    sortByTelefonoAscend: (a, b) => String(a.telefono || "").localeCompare(String(b.telefono || "")),
-    sortByEmailAscend: (a, b) => String(a.email || "").localeCompare(String(b.email || "")),
-    sortByFechaSolicitudAscend: (a, b) =>
-      (a._timestampDate?.getTime() || 0) - (b._timestampDate?.getTime() || 0),
-    sortByFechaSolicitudDescend: (a, b) =>
-      (b._timestampDate?.getTime() || 0) - (a._timestampDate?.getTime() || 0),
-  };
-
   const filteredData = useMemo(() => {
     let filtered = Array.isArray(fullClientesData) ? [...fullClientesData] : [];
 
@@ -1428,7 +1387,6 @@ export default function Admin() {
 
   const sortByEmailAscend = () => applySortAndFilters("sortByEmailAscend");
 
-  const sortByFechaSolicitudAscend = () => applySortAndFilters("sortByFechaSolicitudAscend");
 
   const sortByFechaSolicitudDescend = () => applySortAndFilters("sortByFechaSolicitudDescend");
 
@@ -1716,11 +1674,6 @@ export default function Admin() {
         <div className="search__hint">
           Buscando en los datos cargados; se ampliará al llegar más registros de fondo.
         </div>
-        {isPurgingOld && (
-          <div className="background-loading-hint">
-            Eliminando registros anteriores a 3 meses antes de cargar datos…
-          </div>
-        )}
         {isPrefetchingOld && (
           <div className="background-loading-hint">
             Cargando registros antiguos en segundo plano...

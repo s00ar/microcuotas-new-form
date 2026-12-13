@@ -47,7 +47,7 @@ const App = () => {
               <Route path="/clientform" element={<ClientForm />} />
               <Route path="/login" element={<Login />} />
               <Route path="/reset" element={<Reset />} />
-              <Route path="/register" element={<Register />} />
+              <Route path="/register" element={<RequireAdmin><Register /></RequireAdmin>} />
               <Route
                 path="/report"
                 element={<RequireAdmin allowedRoles={["admin", "report"]}><Report /></RequireAdmin>}

@@ -13,7 +13,7 @@ function WhatsAppButton() {
       target="_blank"
       rel="noopener noreferrer"
       className="whatsapp-button"
-      title="Contactanos por WhatsApp"
+      title="Contáctenos por WhatsApp"
       aria-label="Abrir WhatsApp"
     >
       <svg
@@ -27,7 +27,7 @@ function WhatsAppButton() {
       >
         <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
       </svg>
-      <span className="whatsapp-tooltip">¿Preguntas? Contactanos por WhatsApp</span>
+      <span className="whatsapp-tooltip">¿Preguntas? Contáctenos por WhatsApp</span>
     </a>
   );
 }

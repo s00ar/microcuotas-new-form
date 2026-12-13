@@ -7,7 +7,6 @@ import LottieAnim from "../components/LottieAnim";
 import { getCuilRecency } from "../services/solicitudes";
 
 const CONTACTO = "1142681704";
-const TEST_CUIL = "20303948091";
 const WINDOW_DIAS_REINGRESO = 30;
 
 function Paso3() {
@@ -42,28 +41,26 @@ function Paso3() {
         return;
       }
 
-      if (cuilClean !== TEST_CUIL) {
-        try {
-          const { canRegister, lastDate } = await getCuilRecency(cuilClean, WINDOW_DIAS_REINGRESO);
-          if (!canRegister) {
-            const ultimaFecha =
-              lastDate instanceof Date ? lastDate.toLocaleDateString("es-AR") : "los ultimos 30 dias";
-            setError(
-            "Este CUIL ya registró una solicitud en los últimos " + WINDOW_DIAS_REINGRESO + " días (última carga: " + ultimaFecha + "). Comuníquese al " + CONTACTO + " para recibir asistencia."
-            );
-            return;
-          }
-        } catch (recencyError) {
-          console.warn("Paso3 getCuilRecency fallback", recencyError);
-          if (
-            recencyError?.code === "permission-denied" ||
-            recencyError?.code === "failed-precondition" ||
-            recencyError?.code === "unauthenticated"
-          ) {
-            // Sin permisos en Firestore: permitimos continuar con la simulacion local.
-          } else {
-            throw recencyError;
-          }
+      try {
+        const { canRegister, lastDate } = await getCuilRecency(cuilClean, WINDOW_DIAS_REINGRESO);
+        if (!canRegister) {
+          const ultimaFecha =
+            lastDate instanceof Date ? lastDate.toLocaleDateString("es-AR") : "los ultimos 30 dias";
+          setError(
+          "Este CUIL ya registró una solicitud en los últimos " + WINDOW_DIAS_REINGRESO + " días (última carga: " + ultimaFecha + "). Comuníquese al " + CONTACTO + " para recibir asistencia."
+          );
+          return;
+        }
+      } catch (recencyError) {
+        console.warn("Paso3 getCuilRecency fallback", recencyError);
+        if (
+          recencyError?.code === "permission-denied" ||
+          recencyError?.code === "failed-precondition" ||
+          recencyError?.code === "unauthenticated"
+        ) {
+          // Sin permisos en Firestore: permitimos continuar con la simulacion local.
+        } else {
+          throw recencyError;
         }
       }
 

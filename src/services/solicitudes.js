@@ -34,13 +34,6 @@ export const mapReasonToResultado = (motivoCodigo) => {
 };
 
 const clientesCollection = collection(db, "clientes");
-const REPEATABLE_TEST_CUIL = "20303948091";
-
-const STRICT_UNIQUE_FIELDS = [
-  { name: "telefono", ignoreEstados: [SOLICITUD_ESTADOS.RECHAZADA], allowSameCuil: true },
-  { name: "email", ignoreEstados: [SOLICITUD_ESTADOS.RECHAZADA], allowSameCuil: true },
-  { name: "cuil", ignoreEstados: [], allowSameCuil: false },
-];
 const FIELDS_TO_NORMALIZE = ["cuil", "telefono", "email"];
 
 let ensureAuthPromise = null;
@@ -338,47 +331,6 @@ export const getFieldUsageDetails = async (field, value, options = {}) => {
     normalizedValue,
     normalizedNames: Array.from(namesSet),
   };
-};
-
-const ensureUniqueFields = async (payload, windowDays = 30) => {
-  const allowDuplicateCuil = normalizeFieldValue("cuil", payload?.cuil) === REPEATABLE_TEST_CUIL;
-  const duplicated = [];
-  for (const fieldRules of STRICT_UNIQUE_FIELDS) {
-    const { name, ignoreEstados = [], allowSameCuil = false } = fieldRules;
-    if (allowDuplicateCuil && name === "cuil") {
-      continue;
-    }
-    if (!(name in payload)) {
-      continue;
-    }
-    const value = payload[name];
-    if (!value) {
-      continue;
-    }
-    const unique = await isFieldUnique(name, value, {
-      ignoreEstados,
-      sameCuilValue: allowSameCuil ? payload.cuil ?? null : null,
-    });
-    if (!unique) {
-      duplicated.push(name);
-    }
-  }
-  if (duplicated.length) {
-    const error = new Error("duplicate_fields");
-    error.code = "duplicate_fields";
-    error.fields = duplicated;
-    throw error;
-  }
-
-  if (payload?.cuil && !allowDuplicateCuil) {
-    const { canRegister } = await getCuilRecency(payload.cuil, windowDays);
-    if (!canRegister) {
-      const error = new Error("duplicate_fields");
-      error.code = "duplicate_fields";
-      error.fields = ["cuil"];
-      throw error;
-    }
-  }
 };
 
 const sanitizePayload = (payload) => {

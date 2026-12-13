@@ -47,7 +47,6 @@ const formatCuil = (value) => {
 
 const TELEFONO_EJEMPLO = "1142681704";
 const CONTACTO = "1142681704";
-const TEST_CUIL = "20303948091";
 const MENSAJE_CUIL_RECIENTE = `El CUIL ingresado ya registra una solicitud en los últimos 30 días. Comuníquese al ${CONTACTO} para recibir asistencia.`;
 
 const normalizePhone = (value) => {
@@ -156,13 +155,11 @@ function Paso5() {
 
     try {
       const cuilNormalizado = String(cuil || "").replace(/\D/g, "");
-      if (cuilNormalizado !== TEST_CUIL) {
-        const puedeRegistrar = await isCuilRegistrable(cuilNormalizado);
-        if (!puedeRegistrar) {
-          window.alert(MENSAJE_CUIL_RECIENTE);
-          releaseLock();
-          return;
-        }
+      const puedeRegistrar = await isCuilRegistrable(cuilNormalizado);
+      if (!puedeRegistrar) {
+        window.alert(MENSAJE_CUIL_RECIENTE);
+        releaseLock();
+        return;
       }
 
       const requiereRevisionBcra =
