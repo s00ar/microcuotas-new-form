@@ -9,7 +9,7 @@ import {
   functions,
 } from "../firebase";
 import firebaseConfig from "../firebase";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { doc, updateDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import "../css/Report.css";

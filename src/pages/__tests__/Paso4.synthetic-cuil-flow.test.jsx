@@ -1,6 +1,6 @@
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 
 jest.mock("../../components/Header", () => () => <div data-testid="mock-banner" />);
 jest.mock("../../components/LottieAnim", () => () => <div data-testid="mock-lottie" />);

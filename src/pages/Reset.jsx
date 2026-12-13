@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useAuthState } from "react-firebase-hooks/auth";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { auth, sendPasswordResetEmail } from "../firebase";
 import "../css/Reset.css";
 function Reset() {

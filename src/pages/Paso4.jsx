@@ -1,6 +1,6 @@
 import "../css/Pasos.css";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router";
 import Banner from "../components/Header";
 import LottieAnim from "../components/LottieAnim";
 import { FaCheckSquare } from "react-icons/fa";

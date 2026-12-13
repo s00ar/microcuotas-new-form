@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuthState } from "react-firebase-hooks/auth";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { collection, getDocs, limit, orderBy, query, startAfter, where } from "firebase/firestore";
 import { getApp } from "firebase/app";
 import { auth, db } from "../firebase";

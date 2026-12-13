@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter as Router, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter as Router, Route, Routes, useLocation } from "react-router";
 import Login from "./pages/Login";
 import Reset from "./pages/Reset";
 import Register from "./pages/Register";

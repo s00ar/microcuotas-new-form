@@ -1,5 +1,5 @@
 import "../css/Pasos.css";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import React, { useState } from "react";
 import Banner from "../components/Header";
 import LottieAnim from "../components/LottieAnim";

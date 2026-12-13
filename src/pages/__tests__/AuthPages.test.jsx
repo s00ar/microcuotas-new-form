@@ -1,7 +1,7 @@
 import React from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 import Login from "../Login";
 import Register from "../Register";
 import Reset from "../Reset";
@@ -15,8 +15,8 @@ const mockFetchContactsData = jest.fn(() => Promise.resolve([]));
 const mockGetDocs = jest.fn();
 const mockOnSnapshot = jest.fn();
 
-jest.mock("react-router-dom", () => {
-  const actual = jest.requireActual("react-router-dom");
+jest.mock("react-router", () => {
+  const actual = jest.requireActual("react-router");
   return {
     ...actual,
     useNavigate: () => mockNavigate,
