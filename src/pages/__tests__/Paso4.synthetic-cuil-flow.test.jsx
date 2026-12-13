@@ -109,3 +109,61 @@ test("registra el rechazo personal sin ofrecer contacto por tarjeta", async () =
   expect(screen.queryByPlaceholderText(/11 2345 6789/i)).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Enviar/i })).not.toBeInTheDocument();
 });
+
+test.each([
+  {
+    cuil: "20303948092",
+    reason: "bcra_demasiados_activos",
+    message: /muchos productos activos/i,
+  },
+  {
+    cuil: "20303948093",
+    reason: "bcra_mora_activa",
+    message: /mora activa/i,
+  },
+  {
+    cuil: "20303948094",
+    reason: "bcra_sin_productos",
+    message: /no registra productos históricos/i,
+  },
+  {
+    cuil: "20303948095",
+    reason: "bcra_mora_historica",
+    message: /atrasos recientes/i,
+  },
+])("preserva el motivo BCRA determinístico para $cuil", async ({ cuil, reason, message }) => {
+  mockSaveRechazo.mockClear();
+  mockSaveRechazo.mockResolvedValue({ id: "synthetic-rejection" });
+  global.fetch = jest.fn();
+
+  render(
+    <MemoryRouter
+      initialEntries={[
+        {
+          pathname: "/paso4",
+          state: {
+            cuil,
+            cuotas: "12",
+            monto: 100000,
+            birthdate: "1990-01-01",
+          },
+        },
+      ]}
+    >
+      {React.createElement(require("../Paso4").default)}
+    </MemoryRouter>
+  );
+
+  await screen.findByText(/BCRA TEST/i);
+  fireEvent.click(screen.getByRole("button", { name: /Sí, confirmo que soy esa persona/i }));
+
+  expect(
+    await screen.findByText(message, { selector: ".rejection-modal__message" })
+  ).toBeInTheDocument();
+  await waitFor(() =>
+    expect(mockSaveRechazo).toHaveBeenCalledWith(
+      expect.objectContaining({ cuil, motivoRechazoCodigo: reason })
+    )
+  );
+  expect(global.fetch).not.toHaveBeenCalled();
+});

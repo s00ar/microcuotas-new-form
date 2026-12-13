@@ -109,6 +109,12 @@ const buildCurrentPeriod = () => {
   return String(now.getFullYear() * 100 + now.getMonth() + 1);
 };
 
+const buildPreviousPeriod = () => {
+  const now = new Date();
+  const previous = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  return String(previous.getFullYear() * 100 + previous.getMonth() + 1);
+};
+
 const rejectionMessages = {
   tooManyActive:
     "Lamentablemente, su solicitud de préstamo personal fue rechazada porque el BCRA registra muchos productos activos.",
@@ -331,6 +337,10 @@ export const evaluateBcraEligibility = (
   const allHistoricalPeriods = Array.isArray(bcraHistoricalData?.periodos)
     ? bcraHistoricalData.periodos
     : [];
+  const allCurrentPeriods = Array.isArray(bcraData?.periodos) ? bcraData.periodos : [];
+  if (!allCurrentPeriods.length && !allHistoricalPeriods.length) {
+    return { ok: false, message: messages.noProducts, reason: "bcra_sin_productos" };
+  }
   const historicalPeriods = filterRecentBcraPeriods(allHistoricalPeriods, referenceDate);
 
   // El historico es obligatorio y solo resulta util si informa algun periodo de los ultimos 12 meses.
@@ -423,7 +433,7 @@ const MOCK_BCRA_RESPONSES = Object.freeze({
       identificacion: 20303948092,
       denominacion: "BCRA TEST DEMASIADOS ACTIVOS",
       periodos: [
-        buildPeriod("202507", [
+        buildPeriod(buildCurrentPeriod(), [
           { entidad: "BANCO 1", situacion: 1 },
           { entidad: "BANCO 2", situacion: 1 },
           { entidad: "BANCO 3", situacion: 1 },
@@ -439,11 +449,11 @@ const MOCK_BCRA_RESPONSES = Object.freeze({
       identificacion: 20303948093,
       denominacion: "BCRA TEST MORA ACTIVA",
       periodos: [
-        buildPeriod("202507", [
+        buildPeriod(buildCurrentPeriod(), [
           { entidad: "BANCO MOROSO", situacion: 3 },
           { entidad: "BANCO NORMAL", situacion: 1 },
         ]),
-        buildPeriod("202506", [
+        buildPeriod(buildPreviousPeriod(), [
           { entidad: "BANCO HISTORICO", situacion: 1 },
         ]),
       ],
@@ -461,10 +471,10 @@ const MOCK_BCRA_RESPONSES = Object.freeze({
       identificacion: 20303948095,
       denominacion: "BCRA TEST HISTORICO",
       periodos: [
-        buildPeriod("202507", [
+        buildPeriod(buildCurrentPeriod(), [
           { entidad: "BANCO ACTUAL", situacion: 1 },
         ]),
-        buildPeriod("202506", [
+        buildPeriod(buildPreviousPeriod(), [
           { entidad: "BANCO HISTORICO", situacion: 3 },
         ]),
       ],
@@ -513,10 +523,6 @@ function Paso4() {
   const [rejectionPrompt, setRejectionPrompt] = useState(null);
   const [isConfirming, setIsConfirming] = useState(false);
   const normalizedCuil = useMemo(() => String(cuil || "").replace(/\D/g, ""), [cuil]);
-  const isTestCuil = useMemo(
-    () => Object.values(BCRA_TEST_CUILS || {}).includes(normalizedCuil),
-    [normalizedCuil]
-  );
   const rejectionPersistedRef = useRef(false);
   const lastRejectionKeyRef = useRef(null);
   const confirmLockRef = useRef(false);
@@ -989,25 +995,6 @@ function Paso4() {
     }
 
     const evaluation = evaluateBcraEligibility(bcraData, bcraHistoricalData, rejectionMessages);
-
-    // Los escenarios de rechazo conservan su resultado determinístico.
-    if (isTestCuil && normalizedCuil !== BCRA_TEST_CUILS.APROBADO) {
-      const testEvaluation = {
-        ok: false,
-        message: rejectionMessages.tooManyActive,
-        reason: "bcra_demasiados_activos",
-      };
-      openRejectionPrompt(testEvaluation);
-      await persistRejection(
-        testEvaluation.message,
-        testEvaluation.reason,
-        "paso4_confirmacion",
-        { evaluacion: testEvaluation }
-      );
-      confirmLockRef.current = false;
-      setIsConfirming(false);
-      return;
-    }
 
     if (!evaluation.ok) {
       openRejectionPrompt(evaluation);

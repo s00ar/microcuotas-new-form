@@ -39,7 +39,7 @@ const FooterBar = () => {
   return (
   <footer className="app-footer">
     <span className="app-footer__version" aria-label="Version de la aplicacion">
-      v4.3.0
+      v4.3.1
     </span>
     <section
       className="app-footer__content"
