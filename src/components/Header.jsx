@@ -1,7 +1,7 @@
 import React from "react";
 import Logo from "../assets/logo_textoblanco_fondotransp.png";
 import "../css/Header.css";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { buildWhatsAppUrl } from "../config/whatsapp";
 import { useContactSettings } from "./ContactSettingsProvider";
 

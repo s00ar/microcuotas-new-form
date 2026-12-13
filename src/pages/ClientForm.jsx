@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router";
 import Banner from "../components/Header";
 import "../css/ClientForm.css";
 import { savePendiente } from "../services/solicitudes";

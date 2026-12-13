@@ -1,6 +1,6 @@
 // src/pages/Paso3.jsx
 import "../css/Pasos.css";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router";
 import React, { useEffect, useState } from "react";
 import Banner from "../components/Header";
 import LottieAnim from "../components/LottieAnim";

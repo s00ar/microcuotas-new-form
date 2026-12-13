@@ -4,6 +4,11 @@
 // learn more: https://github.com/testing-library/jest-dom
 import "@testing-library/jest-dom";
 import React from "react";
+import { TextDecoder, TextEncoder } from "util";
+
+// React Router uses the encoding APIs missing from this Jest DOM environment.
+global.TextEncoder ??= TextEncoder;
+global.TextDecoder ??= TextDecoder;
 
 const originalConsoleError = console.error;
 let consoleErrorSpy;
