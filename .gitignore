@@ -37,3 +37,5 @@ firestore-debug.log
 # Firebase service accounts
 formulario-key.json
 dev-key.json
+# Local encrypted historical archive
+Solicitudes-*.mc

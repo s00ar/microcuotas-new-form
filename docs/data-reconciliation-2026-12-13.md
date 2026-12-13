@@ -114,6 +114,22 @@ Los cuatro correos en conflicto corresponden al mismo conjunto en ambas fuentes.
 
 No se migró ningún documento histórico ni usuario a producción. La ausencia de una ruta no demuestra que una solicitud deba reactivarse; los registros coincidentes, repetidos o ambiguos quedan para revisión manual. Los proyectos históricos no se eliminaron.
 
+## Archivo histórico independiente
+
+Se decidió conservar las solicitudes fuera del circuito operativo. El visor local de Windows no conecta a Firebase, no importa datos a Reportes, no evalúa créditos y no escribe en los índices antifraude. El archivo corresponde a las copias del 13 de diciembre de 2026 y no se sincroniza.
+
+Busque **Microcuotas - Historial** en Inicio. Escriba un nombre, CUIL, teléfono, correo o ID. Puede filtrar por grupo y fechas UTC inclusivas en formato AAAA-MM-DD. Pulse Buscar, seleccione una fila y abra Ver detalle. Limpiar restablece los filtros. La lista muestra iniciales y los últimos cuatro dígitos del CUIL. La ficha contiene información personal y solo debe consultarse en una sesión privada.
+
+Se preservaron las líneas originales de 14.218 y 42 documentos de clientes junto con un único documento adicional de solicitudes. El grupo **Fecha por revisar** separa ese último registro, ordenado por fecha de creación por la discrepancia con su fecha declarada. No debe contarse como solicitud nueva. No se incluyen las colecciones de usuarios, credenciales, cachés ni índices. Las referencias a archivos permanecen en los documentos originales, sin descargar adjuntos ni abrir enlaces.
+
+El archivo cifrado reside en `%LOCALAPPDATA%/Microcuotas/Historial` y requiere el perfil Windows que lo creó. Una sesión con ese mismo perfil puede descifrarlo. Mantener los dos respaldos privados originales para reconstruirlo ante una pérdida del perfil. No copiar datos a Git.
+
+### Verificación y reconstrucción
+
+En Windows con Python 3.12 y Tk, ejecute `python -B scripts/test_historial.py` para probar con datos sintéticos. Para verificar el archivo instalado, ejecute `python -B scripts/historial.py --verify COPIA_FORMULARIO COPIA_MICROCUOTAS` sustituyendo los argumentos por las rutas a los dos NDJSON comprimidos, en ese orden. El verificador comprueba ambos SHA-256 y compara los originales con el contenido descifrado en memoria.
+
+En un perfil nuevo prepare una carpeta privada en la ruta indicada, limitada al usuario. Use el mismo comando con `--build` en lugar de `--verify` y vuelva a verificar. La creación no sobrescribe un archivo existente. El visor abre con `pythonw -B scripts/historial.py` sin argumentos. La copia instalada se llama `Historial.pyw`. El acceso directo puede retirarse sin afectar los respaldos o el sitio.
+
 ## QA sintético y cambios de producción
 
 La revisión de producción encontró un bloqueo automático generado por QA, con correo de dominio reservado de prueba, sin identificadores compartidos y con un evento de auditoría. Se revocó a través de `manageBlockedContact`: sus 7 índices exclusivos se retiraron, el registro quedó inactivo y el evento se conservó. No quedan bloqueos activos de las marcas de QA conocidas.
