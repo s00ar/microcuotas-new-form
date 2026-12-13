@@ -4,6 +4,8 @@ Aplicación React con autenticación de Firebase, solicitudes, reportes administ
 
 ## Producción autorizada
 
+La publicación vigente de 4.3.3 procede de [GitHub Actions 49126318511](https://github.com/s00ar/microcuotas-new-form/actions/runs/49126318511), fuente `2cc7d1d`. Solo `release/hostinger` activa la publicación del frontend. Hostinger revisa `hostinger-dist` cada dos minutos. FTPS queda solo para emergencias. Ver [operación y recuperación](docs/PRODUCTION.md).
+
 - **Firebase Project ID:** microcuotas-dev
 - **Nombre visible actual:** Microcuotas-Dev
 - **Alias locales:** default y prod apuntan ambos a microcuotas-dev.
@@ -55,7 +57,7 @@ Use el wrapper que fuerza el proyecto productivo y el hook de validación:
 
 Para desplegar `submitSolicitud` y las reglas después de publicar el frontend y verificar sus hashes:
 
-    .\scripts\deploy-firebase-production.ps1 -Only functions:submitSolicitud,firestore:rules -FrontendReleaseManifest .\artifacts\release\manifest-20261213-54c6d61.json
+    .\scripts\deploy-firebase-production.ps1 -Only functions:submitSolicitud,firestore:rules -FrontendReleaseManifest ./build/release.json
 
 No despliegue Firestore ni Functions con un destino distinto de microcuotas-dev. Consulte docs/PRODUCTION.md para el procedimiento de verificación y rollback.
 
