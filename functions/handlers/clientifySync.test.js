@@ -13,9 +13,14 @@ const createSnapshot = (initialData) => {
     async get() {
       return { exists: true, data: () => ({ ...state }) };
     },
-    async set(value, options) {
-      writes.push({ value, options });
-      if (value.clientify) state.clientify = { ...value.clientify };
+    async update(fields) {
+      const clientify = {};
+      for (const [path, value] of Object.entries(fields)) {
+        assert.match(path, /^clientify\.[a-zA-Z]+$/);
+        clientify[path.slice("clientify.".length)] = value;
+      }
+      writes.push({ value: { clientify } });
+      state.clientify = { ...state.clientify, ...clientify };
     },
   };
   return {
@@ -30,7 +35,12 @@ const logger = { info() {}, error() {}, warn() {} };
 const enabledConfig = { enabled: true, apiKey: "secret", fieldIds: {}, marketingStatus: null };
 
 test("records contactId and success without replacing the solicitud", async () => {
-  const fixture = createSnapshot({ cuil: "27123456789", estado: "aceptada", monto: 1000 });
+  const fixture = createSnapshot({
+    cuil: "27123456789",
+    estado: "aceptada",
+    monto: 1000,
+    clientify: { note: "preserve" },
+  });
   const handler = createClientifySyncHandler({
     fieldValue,
     configLoader: () => enabledConfig,
@@ -47,6 +57,7 @@ test("records contactId and success without replacing the solicitud", async () =
   assert.equal(fixture.state.estado, "aceptada");
   assert.equal(fixture.state.clientify.status, "success");
   assert.equal(fixture.state.clientify.contactId, 8001);
+  assert.equal(fixture.state.clientify.note, "preserve");
   assert.equal(fixture.state.clientify.attempts, 1);
 });
 
@@ -159,4 +170,70 @@ test("duplicate delivery skips a solicitud already synchronized", async () => {
   await handler(fixture.snapshot, { params: { solicitudId: "sol-1" } });
   assert.equal(syncCalled, false);
   assert.equal(fixture.writes.length, 0);
+});
+
+test("skips QA without loading secrets, sending to the CRM or writing status", async () => {
+  for (const phase of ["event", "refresh"]) {
+    const fixture = createSnapshot({ email: "qa@example.invalid" });
+    if (phase === "refresh") fixture.snapshot.data = () => ({ email: "other@example.org" });
+    const handler = createClientifySyncHandler({
+      fieldValue,
+      logger,
+      configLoader: () => assert.fail("unexpected config read"),
+      sync: async () => assert.fail("unexpected CRM request"),
+    });
+    await handler(fixture.snapshot);
+    assert.equal(fixture.writes.length, 0);
+  }
+});
+
+test("a client-supplied QA marker alone does not skip synchronization", async () => {
+  const fixture = createSnapshot({ email: "person@example.org", qaMarker: "spoof" });
+  let calls = 0;
+  const handler = createClientifySyncHandler({
+    fieldValue,
+    logger,
+    configLoader: () => enabledConfig,
+    sync: async () => {
+      calls++;
+      return { contactId: 1, attempts: 1 };
+    },
+  });
+  await handler(fixture.snapshot);
+  assert.equal(calls, 1);
+});
+
+test("never uses a deleted or unreadable solicitud for synchronization", async () => {
+  const fixture = createSnapshot({ estado: "aceptada" });
+  const handler = createClientifySyncHandler({
+    fieldValue,
+    logger,
+    configLoader: () => enabledConfig,
+    sync: async () => assert.fail("unexpected CRM request"),
+  });
+  fixture.snapshot.ref.get = async () => ({ exists: false });
+  await handler(fixture.snapshot);
+  fixture.snapshot.ref.get = async () => {
+    throw new Error("refresh failed");
+  };
+  await assert.rejects(handler(fixture.snapshot), /refresh failed/);
+  assert.equal(fixture.writes.length, 0);
+});
+
+test("a concurrent deletion before the pending update stops the CRM call", async () => {
+  const fixture = createSnapshot({ estado: "aceptada" });
+  let calls = 0;
+  fixture.snapshot.ref.update = async () => {
+    throw new Error("document missing");
+  };
+  const handler = createClientifySyncHandler({
+    fieldValue,
+    logger,
+    configLoader: () => enabledConfig,
+    sync: async () => {
+      calls++;
+    },
+  });
+  await assert.rejects(handler(fixture.snapshot), /document missing/);
+  assert.equal(calls, 0);
 });

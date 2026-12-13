@@ -70,3 +70,9 @@ La versión vigente es 4.3.4, publicada desde `26ffbcf` mediante [GitHub Actions
 [Actions 49126318511](https://github.com/s00ar/microcuotas-new-form/actions/runs/49126318511) publicó 4.3.3 desde `2cc7d1d3949ca057ec1b2326ece770aa258fdacc`. Distribución `0156fc9ba8b2c41099f376defeb9c3b900317ad9`. El ZIP local de distribución `artifacts/release/hostinger-49126318511-lf.zip` tiene SHA-256 `006cec2809256975e0baa88e1b8022968523feacee719f93485f041f22d44dce`. El ZIP sin sufijo -lf es inválido por conversión de saltos de línea.
 
 Se verificaron ACTIVE y Current en Hostinger. Coincidieron 10 de 12 archivos por SHA-256, incluidos main.f2fe804e.js y main.e947f555.css. Los dos PNG muestran cero píxeles diferentes. Inicio, /login y /report coincidieron con el HTML. Chrome mostró 4.3.3 y avanzó a fecha de nacimiento. El wrapper pasó en modo validación para submitSolicitud y reglas. Se probó localmente el rechazo de un paquete alterado, la recuperación tras fallo de /login y la repetición sin escritura mediante `php scripts/hostinger/test.php artifacts/staging/gh49126318511-lf`.
+
+## Clientify en la rama de QA
+
+La integración permanece fuera de producción. Las pruebas nuevas de `functions/handlers/clientifySync.test.js` y `functions/identity.integration.test.js` cubren el dominio sintético de QA, un marcador falsificado, eventos obsoletos, fallos de lectura y borrados concurrentes. Se simula el CRM. Para incluir la prueba con actualizaciones reales del emulador, ejecutar la suite de Functions con FIRESTORE_EMULATOR_HOST dirigido al emulador local de pruebas.
+
+La actualización de estado exige que la solicitud exista y conserva metadatos ajenos a la operación. Si se elimina la solicitud durante una llamada al CRM, el resultado no reconstruye el documento en Firestore. Esto no cancela una llamada que ya haya salido. No se hicieron envíos externos durante las pruebas.

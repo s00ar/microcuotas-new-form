@@ -1,10 +1,6 @@
 "use strict";
 
-const {
-  loadClientifyConfig,
-  publicError,
-  syncSolicitudWithClientify,
-} = require("../services/clientify");
+const { loadClientifyConfig, publicError, syncSolicitudWithClientify } = require("../services/clientify");
 
 const createClientifySyncHandler = ({
   fieldValue,
@@ -19,19 +15,15 @@ const createClientifySyncHandler = ({
   return async (snapshot, context = {}) => {
     const solicitudId = context.params?.solicitudId || snapshot.id;
     const docRef = snapshot.ref;
-    let latestData = snapshot.data() || {};
+    // QA uses a reserved email domain. Do not trust a caller-supplied marker alone.
+    const isFixture = (data) => /@example\.invalid$/i.test(String(data?.email || "").trim());
+    if (isFixture(snapshot.data())) return null;
 
-    try {
-      const latestSnapshot = await docRef.get();
-      if (latestSnapshot.exists) {
-        latestData = latestSnapshot.data() || latestData;
-      }
-    } catch (error) {
-      logger.warn("Clientify sync could not refresh solicitud", {
-        solicitudId,
-        code: error?.code || null,
-      });
-    }
+    // Never fall back to stale event data if the refresh fails or the row was removed.
+    const latestSnapshot = await docRef.get();
+    if (!latestSnapshot.exists) return null;
+    const latestData = latestSnapshot.data();
+    if (!latestData || isFixture(latestData)) return null;
 
     if (latestData.clientify?.status === "success" && latestData.clientify?.contactId) {
       logger.info("Clientify sync already completed", {
@@ -41,6 +33,11 @@ const createClientifySyncHandler = ({
       return null;
     }
 
+    // Field paths preserve other sync metadata. update() cannot recreate a deleted document.
+    const writeStatus = (fields) =>
+      docRef.update(
+        Object.fromEntries(Object.entries(fields).map(([key, value]) => ["clientify." + key, value])),
+      );
     const previousAttempts = Number.isFinite(latestData.clientify?.attempts)
       ? latestData.clientify.attempts
       : 0;
@@ -49,19 +46,14 @@ const createClientifySyncHandler = ({
     try {
       config = configLoader();
     } catch (error) {
-      await docRef.set(
-        {
-          clientify: {
-            status: "error",
-            contactId: latestData.clientify?.contactId || null,
-            attempts: previousAttempts,
-            lastAttemptAt: latestData.clientify?.lastAttemptAt || null,
-            syncedAt: null,
-            lastError: publicError(error),
-          },
-        },
-        { merge: true }
-      );
+      await writeStatus({
+        status: "error",
+        contactId: latestData.clientify?.contactId || null,
+        attempts: previousAttempts,
+        lastAttemptAt: latestData.clientify?.lastAttemptAt || null,
+        syncedAt: null,
+        lastError: publicError(error),
+      });
       logger.error("Clientify sync configuration failed", {
         solicitudId,
         code: error?.code || "clientify_invalid_config",
@@ -70,36 +62,26 @@ const createClientifySyncHandler = ({
     }
 
     if (!config.enabled) {
-      await docRef.set(
-        {
-          clientify: {
-            status: "disabled",
-            contactId: latestData.clientify?.contactId || null,
-            attempts: previousAttempts,
-            lastAttemptAt: latestData.clientify?.lastAttemptAt || null,
-            syncedAt: latestData.clientify?.syncedAt || null,
-            lastError: null,
-          },
-        },
-        { merge: true }
-      );
+      await writeStatus({
+        status: "disabled",
+        contactId: latestData.clientify?.contactId || null,
+        attempts: previousAttempts,
+        lastAttemptAt: latestData.clientify?.lastAttemptAt || null,
+        syncedAt: latestData.clientify?.syncedAt || null,
+        lastError: null,
+      });
       logger.info("Clientify sync disabled", { solicitudId });
       return null;
     }
 
-    await docRef.set(
-      {
-        clientify: {
-          status: "pending",
-          contactId: latestData.clientify?.contactId || null,
-          attempts: previousAttempts,
-          lastAttemptAt: latestData.clientify?.lastAttemptAt || null,
-          syncedAt: null,
-          lastError: null,
-        },
-      },
-      { merge: true }
-    );
+    await writeStatus({
+      status: "pending",
+      contactId: latestData.clientify?.contactId || null,
+      attempts: previousAttempts,
+      lastAttemptAt: latestData.clientify?.lastAttemptAt || null,
+      syncedAt: null,
+      lastError: null,
+    });
 
     try {
       const result = await sync({
@@ -108,51 +90,36 @@ const createClientifySyncHandler = ({
         config,
         logger,
         onAttempt: async (attempt) => {
-          await docRef.set(
-            {
-              clientify: {
-                status: "pending",
-                contactId: latestData.clientify?.contactId || null,
-                attempts: previousAttempts + attempt,
-                lastAttemptAt: fieldValue.serverTimestamp(),
-                syncedAt: null,
-                lastError: null,
-              },
-            },
-            { merge: true }
-          );
+          await writeStatus({
+            status: "pending",
+            contactId: latestData.clientify?.contactId || null,
+            attempts: previousAttempts + attempt,
+            lastAttemptAt: fieldValue.serverTimestamp(),
+            syncedAt: null,
+            lastError: null,
+          });
         },
       });
 
-      await docRef.set(
-        {
-          clientify: {
-            status: "success",
-            contactId: result.contactId,
-            attempts: previousAttempts + result.attempts,
-            lastAttemptAt: fieldValue.serverTimestamp(),
-            syncedAt: fieldValue.serverTimestamp(),
-            lastError: null,
-            action: result.action,
-          },
-        },
-        { merge: true }
-      );
+      await writeStatus({
+        status: "success",
+        contactId: result.contactId,
+        attempts: previousAttempts + result.attempts,
+        lastAttemptAt: fieldValue.serverTimestamp(),
+        syncedAt: fieldValue.serverTimestamp(),
+        lastError: null,
+        action: result.action,
+      });
     } catch (error) {
       const attempts = previousAttempts + (error?.attempts || 0);
-      await docRef.set(
-        {
-          clientify: {
-            status: error?.conflict ? "conflict" : "error",
-            contactId: latestData.clientify?.contactId || null,
-            attempts,
-            lastAttemptAt: attempts > previousAttempts ? fieldValue.serverTimestamp() : null,
-            syncedAt: null,
-            lastError: publicError(error),
-          },
-        },
-        { merge: true }
-      );
+      await writeStatus({
+        status: error?.conflict ? "conflict" : "error",
+        contactId: latestData.clientify?.contactId || null,
+        attempts,
+        lastAttemptAt: attempts > previousAttempts ? fieldValue.serverTimestamp() : null,
+        syncedAt: null,
+        lastError: publicError(error),
+      });
       logger.error("Clientify synchronization recorded as failed", {
         solicitudId,
         status: error?.status ?? null,

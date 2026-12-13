@@ -191,3 +191,31 @@ test("concurrent requests sharing an identifier cannot both be accepted", skipOp
     assert.ok(contact.reason);
   }
 });
+
+test("Clientify preserves metadata and cannot recreate a deleted request", skipOptions, async () => {
+  const { createClientifySyncHandler } = require("./handlers/clientifySync");
+  const ref = db.collection("clientes").doc(uid("local"));
+  await ref.create({ estado: "pendiente", email: "fixture@example.org", clientify: { note: "keep" } });
+  const event = await ref.get();
+  const options = {
+    fieldValue: admin.firestore.FieldValue,
+    configLoader: () => ({ enabled: true }),
+    logger: { info() {}, warn() {}, error() {} },
+  };
+  const handler = createClientifySyncHandler({
+    ...options,
+    sync: async ({ onAttempt }) => {
+      await onAttempt(1);
+      const pending = (await ref.get()).data();
+      assert.equal(pending.clientify.note, "keep");
+      assert.equal(pending.clientify.attempts, 1);
+      assert.equal(pending.estado, "pendiente");
+      await ref.delete();
+      return { contactId: 123, attempts: 1, action: "created" };
+    },
+  });
+  await assert.rejects(handler(event), (error) => error.code === 5);
+  assert.equal((await ref.get()).exists, false);
+  await handler(event);
+  assert.equal((await ref.get()).exists, false);
+});
