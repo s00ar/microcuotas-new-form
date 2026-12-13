@@ -1,5 +1,6 @@
 {
   "projects": {
-    "default": "microcuotas-dev"
+    "default": "microcuotas-dev",
+    "prod": "microcuotas-dev"
   }
 }

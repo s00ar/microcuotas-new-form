@@ -34,11 +34,11 @@ function Paso3() {
     try {
       const cuilClean = (cuil || "").replace(/\D/g, "");
       if (!cuilClean) {
-        setError("CUIL/CUIT no puede estar en blanco");
+        setError("Ingrese un CUIL/CUIT.");
         return;
       }
       if (!/^\d{11}$/.test(cuilClean)) {
-        setError("Ingresa un CUIL/CUIT valido");
+        setError("Ingrese un CUIL/CUIT válido.");
         return;
       }
 
@@ -49,7 +49,7 @@ function Paso3() {
             const ultimaFecha =
               lastDate instanceof Date ? lastDate.toLocaleDateString("es-AR") : "los ultimos 30 dias";
             setError(
-              `El CUIL ingresado ya se registro en los ultimos ${WINDOW_DIAS_REINGRESO} dias (ultima carga ${ultimaFecha}). Comunicate al ${CONTACTO} para continuar con la gestion.`
+            "Este CUIL ya registró una solicitud en los últimos " + WINDOW_DIAS_REINGRESO + " días (última carga: " + ultimaFecha + "). Comuníquese al " + CONTACTO + " para recibir asistencia."
             );
             return;
           }
@@ -73,7 +73,7 @@ function Paso3() {
       const message =
         error?.message && typeof error.message === "string"
           ? error.message
-          : "Ocurrio un error al verificar el CUIL. Intenta de nuevo.";
+          : "Ocurrió un error al verificar el CUIL. Intente nuevamente.";
       setError(message);
     } finally {
       setIsLoading(false);
@@ -96,11 +96,11 @@ function Paso3() {
 <div className="spacer__cuil">
 
           <div className="verification__container__panel_right">
-            <h2>Por favor ingresa tu CUIL/CUIT</h2>
+            <h2>Por favor, ingrese su CUIL/CUIT</h2>
             <input
               className="verification__input"
               type="text"
-              placeholder="Ingresa tu CUIL"
+              placeholder="Ingrese su CUIL"
               value={cuil}
               onChange={(event) => setCuil(event.target.value.trim())}
               />

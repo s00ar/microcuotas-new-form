@@ -3,27 +3,39 @@ import React from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import Banner from "../components/Header";
 import LottieAnim from "../components/LottieAnim";
+import { SOLICITUD_ESTADOS } from "../config/solicitud";
+import { buildWhatsAppUrl, WHATSAPP_MESSAGES } from "../config/whatsapp";
+import { useContactSettings } from "../components/ContactSettingsProvider";
 
 const normalizeName = (value) => {
   const trimmed = String(value || "").trim();
-  return trimmed ? trimmed.toUpperCase() : "TU SOLICITUD";
+  return trimmed ? trimmed.toUpperCase() : "SU SOLICITUD";
 };
 
 function SolicitudExitosa() {
+  const { whatsappPhone } = useContactSettings();
   const navigate = useNavigate();
   const location = useLocation();
-  const { nombre } = location.state || {};
+  const { nombre, estado } = location.state || {};
   const displayName = normalizeName(nombre);
+  const isPreaprobada = estado === SOLICITUD_ESTADOS.PREAPROBADA;
+  const isRechazada = estado === SOLICITUD_ESTADOS.RECHAZADA;
+  const title = isPreaprobada
+    ? "Su solicitud fue preaprobada"
+    : isRechazada
+    ? "Su solicitud fue rechazada"
+    : "Su solicitud quedó pendiente";
+  const message = isPreaprobada
+    ? "Muchas gracias, " + displayName + ". Guardamos su solicitud. Continúe el proceso por WhatsApp."
+    : isRechazada
+    ? "Muchas gracias, " + displayName + ". Guardamos su solicitud, pero no podemos continuar con la aprobación."
+    : "Muchas gracias, " + displayName + ". Guardamos su solicitud y quedó pendiente de revisión.";
 
-  const handleNuevaSolicitud = () => {
-    navigate("/");
-  };
+  const handleNuevaSolicitud = () => navigate("/");
 
   return (
     <div>
-      <div className="banner__container">
-        <Banner />
-      </div>
+      <div className="banner__container"><Banner /></div>
       <div className="verification__container">
         <div className="verification__container__panel">
           <div className="verification__container__panel_left">
@@ -32,17 +44,24 @@ function SolicitudExitosa() {
             </div>
           </div>
           <div className="verification__container__panel_right">
-            <h2 className="success-title">Listo! Registramos tu solicitud</h2>
-            <p className="success-message">
-              Muchas gracias {displayName}. En breve nos vamos a comunicar para continuar con el proceso.
-            </p>
+            <h2 className="success-title">{title}</h2>
+            <p className="success-message">{message}</p>
             <div className="verification__actions">
               <div className="spacer__cuil">
-                <a href="https://microcuotas.com.ar/">
-                <button className="verification__btn">
-                  Continuar
-                </button>
-                </a>
+                {isPreaprobada ? (
+                  <a
+                    href={buildWhatsAppUrl(WHATSAPP_MESSAGES.PREAPROBADA, whatsappPhone)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="verification__btn"
+                  >
+                    Continuar por WhatsApp
+                  </a>
+                ) : (
+                  <button className="verification__btn" onClick={handleNuevaSolicitud}>
+                    Finalizar
+                  </button>
+                )}
               </div>
             </div>
           </div>

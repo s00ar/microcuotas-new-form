@@ -1,109 +1,64 @@
-// src/pages/Login.jsx
-
-import React, { useState, useEffect } from "react"; 
-import { Link } from "react-router-dom";
-import { auth, logInWithEmailAndPassword, db } from "../firebase";
+import React, { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuthState } from "react-firebase-hooks/auth";
-import { collection, onSnapshot, orderBy, query } from "firebase/firestore";
+import { auth, logInWithEmailAndPassword } from "../firebase";
 
 import "../css/Login.css";
 import Banner from "../components/Header-Loged";
-import DashboardCharts from "../components/DashboardCharts";
 import { useGlobalLoadingEffect } from "../components/GlobalLoadingProvider";
 
 function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [user] = useAuthState(auth);
+  const [user, authLoading] = useAuthState(auth);
+  const navigate = useNavigate();
 
-  // 1) Estados para la lista de clientes y su carga
-  const [clients, setClients] = useState([]);
-  const [loadingClients, setLoadingClients] = useState(true);
-  useGlobalLoadingEffect(loadingClients);
+  useGlobalLoadingEffect(authLoading);
 
-  // 2) Efecto que suscribe a Firestore cuando el usuario está logueado
   useEffect(() => {
-    if (!user) {
-      setLoadingClients(false);
-      setClients([]);
-      return;
+    if (!authLoading && user) {
+      navigate("/report", { replace: true });
     }
+  }, [authLoading, user, navigate]);
 
-    setLoadingClients(true);
-    const colRef = collection(db, "clientes");           // o la colección que uses
-    const q = query(colRef, orderBy("timestamp", "desc"));
-    const unsubscribe = onSnapshot(
-      q,
-      snapshot => {
-        const docs = snapshot.docs.map(doc => doc.data());
-        setClients(docs);
-        setLoadingClients(false);
-      },
-      err => {
-        console.error("Error en onSnapshot:", err);
-        setLoadingClients(false);
-      }
-    );
-
-    return () => unsubscribe();
-  }, [user]);
-
-  // 3) Tu Dashboard usando los nuevos estados
-  const Dashboard = () => (
-    <div className="dashboard">
-      <h2>Estadísticas de Clientes</h2>
-
-      {loadingClients ? (
-        <p>Cargando clientes…</p>
-      ) : (
-        <>
-          <p>
-            <strong>Total de clientes:</strong> {clients.length}
-          </p>
-          <DashboardCharts clients={clients} />
-        </>
-      )}
-    </div>
-  );
-
-  // 4) Renderizado condicional
   return (
     <div>
       <div className="banner__container">
         <Banner />
       </div>
-    <div className="admin__title__card">
+      <div className="admin__title__card">
         <h2 className="admin__title">Nuevo sistema de reportes</h2>
-    </div>
+      </div>
       <div className="login">
         <div className="login__container">
-          {user ? (
-            <Dashboard />
-          ) : (
+          {!user && !authLoading && (
             <div className="login__form">
               <input
-                type="text"
+                type="email"
                 className="login__textBox"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="E-mail Address"
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="Correo electrónico"
+                autoComplete="email"
               />
               <input
                 type="password"
                 className="login__textBox"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password"
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="Contraseña"
+                autoComplete="current-password"
               />
               <button
+                type="button"
                 className="login__btn"
-                onClick={() => logInWithEmailAndPassword(email, password)}
+                onClick={() => logInWithEmailAndPassword(email.trim(), password)}
               >
                 Ingresar
               </button>
               <div>
                 <Link to="/reset">
-                  <button className="login__btn">
+                  <button type="button" className="login__btn">
                     Olvidé mi contraseña
                   </button>
                 </Link>
@@ -112,7 +67,6 @@ function Login() {
           )}
         </div>
       </div>
-      <p className="version-text">v4.0.6</p>
     </div>
   );
 }

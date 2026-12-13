@@ -1,6 +1,7 @@
 const functions = require("firebase-functions");
 const admin = require("firebase-admin");
 const crypto = require("crypto");
+const { createClientifySyncHandler } = require("./handlers/clientifySync");
 
 const ALLOWED_METHODS = ["GET", "OPTIONS"];
 const CORS_HEADERS = {
@@ -84,10 +85,36 @@ if (!admin.apps.length) {
 }
 
 const db = admin.firestore();
+const identity = require("./identity");
 const CACHE_COLLECTION = "bcraCache";
 const CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 7;
 const STALE_CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 30;
 const LOG_COLLECTION = "bcraProxyLogs";
+
+exports.submitSolicitud = functions.https.onCall(async (data) => identity.submitSolicitud(data));
+exports.manageBlockedContact = functions.https.onCall(async (data, context) =>
+  identity.manageBlockedContact(data, context)
+);
+exports.blockSolicitudesFromReport = functions.https.onCall(async (data, context) =>
+  identity.blockSolicitudesFromReport(data, context)
+);
+exports.listBlockedContacts = functions.https.onCall(async (_data, context) =>
+  identity.listBlockedContacts(context)
+);
+
+exports.syncSolicitudToClientify = functions
+  .runWith({
+    timeoutSeconds: 180,
+    memory: "256MB",
+    secrets: ["CLIENTIFY_API_KEY"],
+  })
+  .firestore.document("clientes/{solicitudId}")
+  .onCreate(
+    createClientifySyncHandler({
+      fieldValue: admin.firestore.FieldValue,
+      logger: functions.logger,
+    })
+  );
 
 const buildCacheKey = (cuil, historico) => `${cuil}_${historico ? "1" : "0"}`;
 const buildPayloadSnippet = (payload) => {

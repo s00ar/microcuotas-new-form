@@ -1,0 +1,12 @@
+{
+  "name": "microcuotas-rules-tests",
+  "private": true,
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project demo-microcuotas --config ../../firebase.rules-test.json \"node --test profiles.test.cjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "2.0.7",
+    "firebase": "9.23.0",
+    "firebase-tools": "13.35.1"
+  }
+}

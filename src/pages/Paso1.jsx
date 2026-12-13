@@ -68,10 +68,9 @@ function Paso1() {
       </div>
       <div className="btn__container">
         <button className="verification__btn" onClick={handleNext}>
-          Solicitar crédito
+          Solicitar préstamo personal
         </button>
       </div>
-      <p className="version-text">v4.0.6</p>
     </div>
   );
 }

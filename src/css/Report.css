@@ -16,8 +16,30 @@
   width: 100%;
 }
 
-.table__scroll {
+.table__layout {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 1rem;
   width: 100%;
+}
+
+.table__page-size-control {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  align-items: flex-start;
+  min-width: 160px;
+  margin-left: auto;
+}
+
+.table__page-size-select {
+  width: 100%;
+}
+
+.table__scroll {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
@@ -296,7 +318,7 @@ td button:hover {
   margin-bottom: 10px;
 }
 
-.btn__bulk-delete {
+.btn__bulk-block {
   padding: 10px 16px;
   border-radius: 8px;
   border: none;
@@ -306,7 +328,7 @@ td button:hover {
   font-weight: 700;
 }
 
-.btn__bulk-delete:disabled {
+.btn__bulk-block:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }

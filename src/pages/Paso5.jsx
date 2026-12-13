@@ -7,6 +7,8 @@ import { FaCheckSquare } from "react-icons/fa";
 import { splitFullName } from "../utils/person";
 import { saveAceptada, savePendiente, isCuilRegistrable } from "../services/solicitudes";
 import { useGlobalLoadingEffect } from "../components/GlobalLoadingProvider";
+import { SOLICITUD_ESTADOS, SOLICITUD_TIPO } from "../config/solicitud";
+import { isAgeAllowed } from "../utils/age";
 
 const formatDate = (value) => {
   if (!value) {
@@ -46,7 +48,7 @@ const formatCuil = (value) => {
 const TELEFONO_EJEMPLO = "1142681704";
 const CONTACTO = "1142681704";
 const TEST_CUIL = "20303948091";
-const MENSAJE_CUIL_RECIENTE = `El CUIL ingresado ya registra una solicitud en los últimos 30 días. Comunicate al ${CONTACTO} para continuar con la gestión.`;
+const MENSAJE_CUIL_RECIENTE = `El CUIL ingresado ya registra una solicitud en los últimos 30 días. Comuníquese al ${CONTACTO} para recibir asistencia.`;
 
 const normalizePhone = (value) => {
   let digits = String(value || "").replace(/\D/g, "");
@@ -72,23 +74,7 @@ const isValidEmail = (value) =>
     value
   );
 
-const MINIMUM_AGE_MONTHS = 30 * 12;
-const isAdult = (date) => {
-  if (!date) {
-    return false;
-  }
-  const birth = new Date(date);
-  if (Number.isNaN(birth.getTime())) {
-    return false;
-  }
-  const today = new Date();
-  let months =
-    (today.getFullYear() - birth.getFullYear()) * 12 + (today.getMonth() - birth.getMonth());
-  if (today.getDate() < birth.getDate()) {
-    months--;
-  }
-  return months >= MINIMUM_AGE_MONTHS;
-};
+const AGE_ERROR_MESSAGE = "Debe tener entre 30 y 70 años inclusive para continuar.";
 
 function Paso5() {
   const navigate = useNavigate();
@@ -108,6 +94,7 @@ function Paso5() {
   } = location.state || {};
   const [telefono, setTelefono] = useState("");
   const [email, setEmail] = useState("");
+  const [titularidadConfirmada, setTitularidadConfirmada] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitLockRef = useRef(false);
   useGlobalLoadingEffect(isSubmitting);
@@ -135,23 +122,27 @@ function Paso5() {
     }
     if (telefonoNormalizado.length > 10) {
       window.alert(
-        `El teléfono no debe superar los 10 dígitos. Cargalo sin prefijos (0, 15 o +54). Ejemplo: ${TELEFONO_EJEMPLO}.`
+        `El teléfono no debe superar los 10 dígitos. Ingrese los 10 dígitos locales, sin prefijos (0, 15 o +54). Ejemplo: ${TELEFONO_EJEMPLO}.`
       );
       return;
     }
     if (!isValidPhone(telefonoNormalizado)) {
-      window.alert(`Ingresá un número de teléfono argentino válido de 10 dígitos. Ejemplo: ${TELEFONO_EJEMPLO}.`);
+      window.alert(`Ingrese un número de teléfono argentino válido de 10 dígitos. Ejemplo: ${TELEFONO_EJEMPLO}.`);
       return;
     }
 
     const emailNormalizado = String(email || "").trim().toLowerCase();
     if (!emailNormalizado || !isValidEmail(emailNormalizado)) {
-      window.alert("Ingresá un correo electrónico válido.");
+      window.alert("Ingrese un correo electrónico válido.");
       return;
     }
 
-    if (!isAdult(birthdate)) {
-      window.alert("Debes ser mayor de 30 años para continuar.");
+    if (!isAgeAllowed(birthdate).allowed) {
+      window.alert(AGE_ERROR_MESSAGE);
+      return;
+    }
+    if (!titularidadConfirmada) {
+      window.alert("Confirme que los datos de contacto pertenecen a la persona titular de la solicitud.");
       return;
     }
 
@@ -179,7 +170,11 @@ function Paso5() {
         !Boolean(bcraDeudaActualVerificada) ||
         !Boolean(bcraDeudaHistoricaVerificada);
 
-      if (requiereRevisionBcra) {
+      const estadoSolicitud = requiereRevisionBcra
+        ? SOLICITUD_ESTADOS.PENDIENTE
+        : SOLICITUD_ESTADOS.PREAPROBADA;
+
+      if (estadoSolicitud === SOLICITUD_ESTADOS.PENDIENTE) {
         await savePendiente({
           nombre,
           apellido,
@@ -189,6 +184,7 @@ function Paso5() {
           cuotas,
           telefono: telefonoNormalizado,
           email: emailNormalizado,
+          titularidadConfirmada: true,
           fechaNacimiento: birthdate || null,
           bcraRequestId: bcraRequestId || null,
           bcra: bcraData || null,
@@ -197,9 +193,10 @@ function Paso5() {
           bcraDeudaHistoricaVerificada: Boolean(bcraDeudaHistoricaVerificada),
           bcraNoVerificado: Boolean(bcraNoVerificado),
           origen: "paso5",
+          tipoPrestamo: SOLICITUD_TIPO.PERSONAL,
         });
       } else {
-        await saveAceptada({
+        const applicationId = await saveAceptada({
           nombre,
           apellido,
           nombreCompleto: fullName,
@@ -208,6 +205,7 @@ function Paso5() {
           cuotas,
           telefono: telefonoNormalizado,
           email: emailNormalizado,
+          titularidadConfirmada: true,
           fechaNacimiento: birthdate || null,
           bcraRequestId: bcraRequestId || null,
           bcra: bcraData || null,
@@ -215,6 +213,13 @@ function Paso5() {
           bcraDeudaActualVerificada: Boolean(bcraDeudaActualVerificada),
           bcraDeudaHistoricaVerificada: Boolean(bcraDeudaHistoricaVerificada),
           origen: "paso5",
+          tipoPrestamo: SOLICITUD_TIPO.PERSONAL,
+        });
+
+        window.dataLayer = window.dataLayer || [];
+        window.dataLayer.push({
+          event: "solicitud_preaprobada",
+          transaction_id: applicationId,
         });
       }
 
@@ -222,16 +227,25 @@ function Paso5() {
       navigate("/solicitud-exitosa", {
         state: {
           nombre: fullName,
+          estado: estadoSolicitud,
         },
       });
     } catch (error) {
       console.error("Paso5 submission error", error);
-      if (error?.code === "duplicate_fields") {
+      if (error?.code === "blocked_contact") {
+        window.alert("No pudimos procesar la solicitud con los datos ingresados.");
+      } else if (error?.code === "age_out_of_range") {
+        window.alert(AGE_ERROR_MESSAGE);
+      } else if (error?.code === "ownership_not_confirmed") {
+        window.alert("Confirme que los datos de contacto pertenecen a la persona titular de la solicitud.");
+      } else if (error?.code === "invalid_contact_data") {
+        window.alert("Revise que su nombre, correo electrónico y teléfono sean correctos.");
+      } else if (error?.code === "duplicate_fields") {
         const fields = Array.isArray(error.fields) ? error.fields : [];
         if (fields.includes("telefono")) {
-          window.alert("El teléfono ingresado ya fue utilizado en otra solicitud.");
+          window.alert("El teléfono indicado ya fue utilizado en otra solicitud.");
         } else if (fields.includes("email")) {
-          window.alert("El correo electrónico ingresado ya fue utilizado en otra solicitud.");
+          window.alert("El correo electrónico indicado ya fue utilizado en otra solicitud.");
         } else if (fields.includes("cuil")) {
           window.alert(MENSAJE_CUIL_RECIENTE);
         } else {
@@ -239,10 +253,10 @@ function Paso5() {
         }
       } else if (error?.code === "permission-denied") {
         window.alert(
-          "No pudimos registrar tu solicitud porque faltan permisos en la base de datos. Contactanos para que activemos el servicio e intentá nuevamente."
+          "No pudimos registrar su solicitud porque faltan permisos en la base de datos. Contáctenos para activar el servicio e intente nuevamente."
         );
       } else {
-        window.alert("Ocurrió un error al registrar la solicitud. Intentá nuevamente.");
+        window.alert("Ocurrió un error al registrar la solicitud. Intente nuevamente.");
       }
       releaseLock();
     }
@@ -282,6 +296,19 @@ function Paso5() {
             </div>
 
             <form className="verification__form" onSubmit={handleSubmit}>
+              <p className="verification__ownership-notice">
+                Por su seguridad, el teléfono y el correo electrónico que indique deben pertenecer a la persona titular de esta solicitud.
+                Si los datos no corresponden a su titular, no podremos procesarla.
+              </p>
+              <label className="verification__ownership-confirmation">
+                <input
+                  type="checkbox"
+                  checked={titularidadConfirmada}
+                  onChange={(event) => setTitularidadConfirmada(event.target.checked)}
+                  disabled={isSubmitting}
+                />
+                Confirmo que el teléfono, el correo electrónico y los demás datos corresponden a la persona titular de la solicitud.
+              </label>
               <label className="verification__form-label">
                 Teléfono
                 <input
@@ -305,7 +332,7 @@ function Paso5() {
                 />
               </label>
               <div className="verification__actions">
-                <button className="verification__btn" type="submit" disabled={isSubmitting}>
+                <button className="verification__btn" type="submit" disabled={isSubmitting || !titularidadConfirmada}>
                   {isSubmitting ? "Enviando..." : "Continuar"}
                 </button>
               </div>

@@ -13,18 +13,17 @@ import {
   where,
   initializeFirestore,
   collection,
-  addDoc,
-  deleteDoc,
   orderBy,
   doc,
   getDoc,
   setDoc,
   limit as firestoreLimit,
-  writeBatch,
   startAfter,
 } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL, getStorage } from "firebase/storage";
+import { getFunctions } from "firebase/functions";
 
+// Default: DEV (microcuotas-dev). Se puede overridear por .env (REACT_APP_FIREBASE_*).
 const defaultFirebaseConfig = {
   apiKey: "AIzaSyA34nXpHgcCSrD6ztqLW9dCtsXTj5wo3ww",
   authDomain: "microcuotas-dev.firebaseapp.com",
@@ -74,16 +73,30 @@ const app = initializeApp(firebaseConfig);
 // const db = getDatabase(app);
 const auth = getAuth(app);
 const storage = getStorage(app);
-const db = initializeFirestore(app, {
+const forceLongPolling = String(process.env.REACT_APP_FIREBASE_FORCE_LONG_POLLING || "").toLowerCase() === "true";
+const firestoreSettings = {
   // Ayuda en redes/proxies donde el stream WebChannel falla (errores Listen/channel).
-  experimentalAutoDetectLongPolling: true,
+  // Importante: `experimentalForceLongPolling` y `experimentalAutoDetectLongPolling` NO pueden configurarse juntos
+  // (incluso si uno es false) o Firestore lanza: "cannot be used together".
   useFetchStreams: false,
-});
+};
+if (forceLongPolling) {
+  firestoreSettings.experimentalForceLongPolling = true;
+} else {
+  firestoreSettings.experimentalAutoDetectLongPolling = true;
+}
+const db = initializeFirestore(app, firestoreSettings);
+const functions = getFunctions(app);
 
 
 const logInWithEmailAndPassword = async (email, password) => {
   try {
       await signInWithEmailAndPassword(auth, email, password);
+      try {
+        await ensureUserProfileDocument(auth.currentUser);
+      } catch (error) {
+        console.warn("No se pudo sincronizar el perfil del usuario:", error);
+      }
   } catch (err) {
       console.error(err);
       alert(err.message);
@@ -93,40 +106,94 @@ const registerWithEmailAndPassword = async (name, email, password, role) => {
 try {
   const res = await createUserWithEmailAndPassword(auth, email, password);
   const user = res.user;
-  await addDoc(collection(db, "users"), {
-  uid: user.uid,
-  name,
-  authProvider: "local",
-  email,
-  role
-  });
+  await setDoc(
+    doc(db, "users", user.uid),
+    {
+      uid: user.uid,
+      name,
+      authProvider: "local",
+      email,
+      role,
+    },
+    { merge: true }
+  );
 } catch (err) {
   console.error(err);
   alert(err.message);
 }
 };
 
-const isAdmin = async (uid) => {
-  const q = query(collection(db, "users"), where("uid", "==", uid));
-  const doc = await getDocs(q);
-  if (doc.docs.length > 0) {
-      const data = doc.docs[0].data();
-      return data.role === "admin";
-  } else {
-    return false; // o cualquier otro valor por defecto
+const ensureUserProfileDocument = async (user) => {
+  const uid = user?.uid;
+  if (!uid) {
+    return null;
   }
+
+  const primaryRef = doc(db, "users", uid);
+  const primarySnap = await getDoc(primaryRef);
+  if (primarySnap.exists()) {
+    return { id: primarySnap.id, ...primarySnap.data() };
+  }
+
+  const q = query(collection(db, "users"), where("uid", "==", uid), firestoreLimit(1));
+  const snapshot = await getDocs(q);
+  const fallbackDoc = snapshot.docs.length ? snapshot.docs[0] : null;
+  const fallbackData = fallbackDoc?.data?.() || {};
+
+  const profile = {
+    uid,
+    role: fallbackData.role || "user",
+    name: fallbackData.name || user.displayName || "",
+    authProvider: fallbackData.authProvider || "local",
+    email: fallbackData.email || user.email || "",
+    // La regla verifica el propietario y el rol del documento fuente.
+    ...(fallbackDoc ? { legacyProfileId: fallbackDoc.id } : {}),
+  };
+
+  await setDoc(primaryRef, profile, { merge: true });
+  return profile;
+};
+
+const isAdmin = async (uid) => {
+  if (!uid) {
+    return false;
+  }
+  const primarySnap = await getDoc(doc(db, "users", uid));
+  if (primarySnap.exists()) {
+    return primarySnap.data()?.role === "admin";
+  }
+  const q = query(collection(db, "users"), where("uid", "==", uid), firestoreLimit(1));
+  const snap = await getDocs(q);
+  if (!snap.docs.length) {
+    return false;
+  }
+  return snap.docs[0].data()?.role === "admin";
 };
 
 const isReport = async (uid) => {
-  const q = query(collection(db, "users"), where("uid", "==", uid));
-  const doc = await getDocs(q);
-  if (doc.docs.length > 0) {
-      const data = doc.docs[0].data();
-      return data.role === "report";
-  } else {
-    return false; // o cualquier otro valor por defecto
+  if (!uid) {
+    return false;
   }
+  const primarySnap = await getDoc(doc(db, "users", uid));
+  if (primarySnap.exists()) {
+    return primarySnap.data()?.role === "report";
+  }
+  const q = query(collection(db, "users"), where("uid", "==", uid), firestoreLimit(1));
+  const snap = await getDocs(q);
+  if (!snap.docs.length) {
+    return false;
+  }
+  return snap.docs[0].data()?.role === "report";
 };  
+
+const getUserRole = async (uid) => {
+  if (!uid) return null;
+  const primarySnap = await getDoc(doc(db, "users", uid));
+  if (primarySnap.exists()) return primarySnap.data()?.role || null;
+  const q = query(collection(db, "users"), where("uid", "==", uid), firestoreLimit(1));
+  const snap = await getDocs(q);
+  return snap.docs[0]?.data()?.role || null;
+};
 
 const fetchContactsData = async (startDate, endDate, extraOptions = {}) => {
   // Backwards compatible signature: fetchContactsData(startDate, endDate)
@@ -177,39 +244,6 @@ const fetchContactsData = async (startDate, endDate, extraOptions = {}) => {
   return data;
 };
 
-const deleteOldClientesBefore = async (cutoffDate, { batchSize = 500 } = {}) => {
-  if (!cutoffDate) {
-    return { deleted: 0, hasMore: false };
-  }
-
-  const cutoff = cutoffDate instanceof Date ? cutoffDate : new Date(cutoffDate);
-  if (Number.isNaN(cutoff.getTime())) {
-    return { deleted: 0, hasMore: false };
-  }
-
-  const constraints = [
-    orderBy("timestamp", "asc"),
-    where("timestamp", "<", cutoff),
-    firestoreLimit(batchSize),
-  ];
-
-  const q = query(collection(db, "clientes"), ...constraints);
-  const snapshot = await getDocs(q);
-  if (snapshot.empty) {
-    return { deleted: 0, hasMore: false };
-  }
-
-  const batch = writeBatch(db);
-  snapshot.docs.forEach((docSnap) => {
-    batch.delete(doc(db, "clientes", docSnap.id));
-  });
-  await batch.commit();
-
-  const deleted = snapshot.size;
-  const hasMore = deleted >= batchSize;
-  return { deleted, hasMore };
-};
-
 const SIMULATION_PARAMS_PATH = ["config", "simulationParams"];
 
 const getSimulationParams = async () => {
@@ -222,6 +256,7 @@ const getSimulationParams = async () => {
       maxCuotas: 12,
       minMonto: 50000,
       maxMonto: 500000,
+      whatsappPhone: "5491123214014",
       interesesPorCuota: {}
     };
   }
@@ -241,19 +276,20 @@ signOut(auth);
 export {
   auth,
   db,
+  functions,
   storage,
-  deleteDoc,
   ref,
   uploadBytes,
   getDownloadURL,
   logInWithEmailAndPassword,
   registerWithEmailAndPassword,
+  ensureUserProfileDocument,
   sendPasswordResetEmail,
   logout,
   isAdmin,
   isReport,
+  getUserRole,
   fetchContactsData,
-  deleteOldClientesBefore,
   getSimulationParams,
   updateSimulationParams
 };

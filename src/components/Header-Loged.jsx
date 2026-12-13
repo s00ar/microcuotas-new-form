@@ -41,6 +41,11 @@ return (
                         Logs BCRA
                         </button>
                     </Link>
+                    <Link to="/blocked-contacts">
+                        <button>
+                        Bloqueados
+                        </button>
+                    </Link>
                 </div>
                     <Link to="/options">
                         <button className='header__button'>

@@ -33,7 +33,7 @@ jest.mock("../../firebase", () => ({
   logInWithEmailAndPassword: (...args) => Promise.resolve(mockLogInWithEmailAndPassword(...args)),
   registerWithEmailAndPassword: (...args) =>
     Promise.resolve(mockRegisterWithEmailAndPassword(...args)),
-  sendPasswordResetEmail: (...args) => Promise.resolve(mockSendPasswordResetEmail(...args)),
+  sendPasswordResetEmail: (...args) => mockSendPasswordResetEmail(...args),
   fetchContactsData: (...args) => Promise.resolve(mockFetchContactsData(...args)),
 }));
 
@@ -49,36 +49,26 @@ jest.mock("firebase/firestore", () => ({
 describe("Auth related pages", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockSendPasswordResetEmail.mockResolvedValue(undefined);
     mockUseAuthState.mockReturnValue([null, false]);
   });
 
   const renderWithRouter = (ui) =>
     render(<MemoryRouter initialEntries={["/"]}>{ui}</MemoryRouter>);
 
-  it("renders the dashboard when Login already has an authenticated user", async () => {
+  it("redirects to the report when Login already has an authenticated user", async () => {
     mockUseAuthState.mockReturnValue([{ uid: "demo" }, false]);
-    mockOnSnapshot.mockImplementation((_, onNext) => {
-      onNext({
-        docs: [
-          { data: () => ({ nombre: "Ana" }) },
-          { data: () => ({ nombre: "Luis" }) },
-        ],
-      });
-      return jest.fn();
-    });
 
     renderWithRouter(<Login />);
 
-    await waitFor(() =>
-      expect(screen.getByTestId("mock-dashboard")).toHaveTextContent(/Total clientes:\s*2/)
-    );
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/report", { replace: true }));
   });
 
   it("allows logging in by calling the firebase helper", async () => {
     renderWithRouter(<Login />);
 
-    await userEvent.type(screen.getByPlaceholderText(/E-mail/i), "demo@mail.com");
-    await userEvent.type(screen.getByPlaceholderText(/Password/i), "Secret123!");
+    await userEvent.type(screen.getByPlaceholderText(/Correo electrónico/i), "demo@mail.com");
+    await userEvent.type(screen.getByPlaceholderText(/Contraseña/i), "Secret123!");
     await userEvent.click(screen.getByRole("button", { name: /Ingresar/i }));
 
     expect(mockLogInWithEmailAndPassword).toHaveBeenCalledWith("demo@mail.com", "Secret123!");
@@ -87,12 +77,61 @@ describe("Auth related pages", () => {
   it("sends the reset email with the provided address", async () => {
     renderWithRouter(<Reset />);
 
-    await userEvent.type(screen.getByPlaceholderText(/E-mail Address/i), "reset@mail.com");
+    await userEvent.type(screen.getByPlaceholderText(/Correo electrónico/i), "reset@mail.com");
     await userEvent.click(
-      screen.getByRole("button", { name: /Send password reset email/i })
+      screen.getByRole("button", { name: /Enviar correo de restablecimiento/i })
     );
 
-    expect(mockSendPasswordResetEmail).toHaveBeenCalledWith("reset@mail.com");
+    expect(mockSendPasswordResetEmail).toHaveBeenCalledWith(
+      expect.anything(),
+      "reset@mail.com"
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent(/recibirá un enlace/i);
+  });
+
+  it("does not submit an empty reset address", async () => {
+    renderWithRouter(<Reset />);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: /Enviar correo de restablecimiento/i })
+    );
+
+    expect(mockSendPasswordResetEmail).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(/Ingrese su correo/i);
+  });
+
+  it("shows a useful error when Firebase rejects the reset request", async () => {
+    mockSendPasswordResetEmail.mockRejectedValueOnce({ code: "auth/too-many-requests" });
+    renderWithRouter(<Reset />);
+
+    await userEvent.type(screen.getByPlaceholderText(/Correo electrónico/i), "reset@mail.com");
+    await userEvent.click(
+      screen.getByRole("button", { name: /Enviar correo de restablecimiento/i })
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/No pudimos enviar el correo/i);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("prevents duplicate reset submissions while Firebase is responding", async () => {
+    let resolveReset;
+    mockSendPasswordResetEmail.mockImplementationOnce(
+      () => new Promise((resolve) => {
+        resolveReset = resolve;
+      })
+    );
+    renderWithRouter(<Reset />);
+
+    await userEvent.type(screen.getByPlaceholderText(/Correo electrónico/i), "reset@mail.com");
+    await userEvent.click(
+      screen.getByRole("button", { name: /Enviar correo de restablecimiento/i })
+    );
+
+    expect(screen.getByRole("button", { name: /Enviando/i })).toBeDisabled();
+    expect(mockSendPasswordResetEmail).toHaveBeenCalledTimes(1);
+
+    resolveReset();
+    expect(await screen.findByRole("status")).toHaveTextContent(/recibirá un enlace/i);
   });
 
   it("creates users only when the password policy is satisfied", async () => {
@@ -104,7 +143,7 @@ describe("Auth related pages", () => {
     renderWithRouter(<Register />);
 
     await userEvent.type(screen.getByPlaceholderText(/Nombre completo/i), "Administrador Demo");
-    await userEvent.type(screen.getByPlaceholderText(/Casilla de e-mail/i), "admin@mail.com");
+    await userEvent.type(screen.getByPlaceholderText(/Correo electrónico/i), "admin@mail.com");
     await userEvent.selectOptions(screen.getByRole("combobox"), ["admin"]);
     await userEvent.type(screen.getByPlaceholderText(/Contrase/i), "Clave123!");
 

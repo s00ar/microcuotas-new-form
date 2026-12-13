@@ -61,7 +61,7 @@ describe("Paso4 BCRA fetch handling", () => {
       birthdate: "1990-01-01",
     });
 
-    const error = await screen.findByText(/No pudimos validar la informacion del BCRA/i);
+    const error = await screen.findByText(/No pudimos validar la informaci[oó]n del BCRA/i);
     expect(error).toBeInTheDocument();
     expect(error.textContent).toMatch(/Detalle: BCRA invalid payload/i);
   });
@@ -128,7 +128,7 @@ describe("Paso4 BCRA fetch handling", () => {
       expect(actualCalls).toBeGreaterThanOrEqual(2);
       expect(historicoCalls).toBeGreaterThanOrEqual(1);
     });
-    expect(screen.queryByText(/No pudimos validar la informacion del BCRA/i)).toBeNull();
+    expect(screen.queryByText(/No pudimos validar la informaci[oó]n del BCRA/i)).toBeNull();
   });
 
   test("retries on 429 and recovers with valid data", async () => {
@@ -283,7 +283,7 @@ describe("Paso4 BCRA fetch handling", () => {
       birthdate: "1990-01-01",
     });
 
-    const error = await screen.findByText(/No pudimos validar la informacion del BCRA/i);
+    const error = await screen.findByText(/No pudimos validar la informaci[oó]n del BCRA/i);
     expect(error).toBeInTheDocument();
     expect(screen.queryByText(/NOMBRE OK/i)).toBeNull();
   });

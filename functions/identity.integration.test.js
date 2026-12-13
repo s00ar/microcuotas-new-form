@@ -1,0 +1,179 @@
+"use strict";
+
+const { test, beforeEach, after } = require("node:test");
+const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
+const admin = require("firebase-admin");
+
+const emulatorAvailable = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
+if (emulatorAvailable && !admin.apps.length) {
+  admin.initializeApp({ projectId: "demo-microcuotas" });
+}
+const db = emulatorAvailable ? admin.firestore() : null;
+const identity = emulatorAvailable ? require("./identity") : null;
+const skipOptions = emulatorAvailable ? {} : { skip: "Requires FIRESTORE_EMULATOR_HOST" };
+beforeEach(async () => {
+  if (!emulatorAvailable) return;
+  const emulatorHost = process.env.FIRESTORE_EMULATOR_HOST;
+  const response = await fetch(
+    `http://${emulatorHost}/emulator/v1/projects/demo-microcuotas/databases/(default)/documents`,
+    { method: "DELETE" }
+  );
+  if (!response.ok) throw new Error(`Could not reset Firestore emulator (${response.status}).`);
+});
+after(async () => {
+  await Promise.all(admin.apps.map((app) => app.delete()));
+});
+const uid = (prefix) => prefix + "_" + crypto.randomUUID().replace(/-/g, "");
+const contextFor = (role, id = uid("user")) => ({ auth: { uid: id, token: { role } } });
+const seedRole = async (context) => {
+  await db.collection("users").doc(context.auth.uid).set({ uid: context.auth.uid, role: context.auth.token.role });
+};
+const makeSolicitud = (overrides = {}) => ({
+  cuil: "27123456789",
+  nombre: "Ana",
+  apellido: "Pérez",
+  nombreCompleto: "Ana Pérez",
+  email: "ana_" + crypto.randomUUID().slice(0, 8) + "@example.test",
+  telefono: "1122334455",
+  fechaNacimiento: "1990-05-10",
+  estado: "pendiente",
+  timestamp: admin.firestore.Timestamp.now(),
+  ...overrides,
+});
+
+test("Report transaction preserves the solicitud, propagates all identifiers, records source/reason/date and is idempotent", skipOptions, async () => {
+  const role = contextFor("report");
+  await seedRole(role);
+  const solicitudId = uid("request");
+  const original = makeSolicitud();
+  await db.collection("clientes").doc(solicitudId).set(original);
+
+  const first = await identity.blockSolicitudesFromReport({
+    solicitudIds: [solicitudId],
+    reason: "Coincidencia confirmada por revisión",
+  }, role);
+  assert.equal(first.results[0].status, "blocked");
+  const contactId = "report_" + solicitudId;
+  const contact = (await db.collection("blockedContacts").doc(contactId).get()).data();
+  assert.equal(contact.active, true);
+  assert.equal(contact.reason, "Coincidencia confirmada por revisión");
+  assert.equal(contact.origin, "manual");
+  assert.equal(contact.source, "report");
+  assert.equal(contact.solicitudId, solicitudId);
+  assert.ok(contact.eventAt instanceof admin.firestore.Timestamp);
+  assert.deepEqual(new Set(Object.keys(contact).filter((key) => ["nombre", "email", "telefono", "cuil"].includes(key))),
+    new Set(["nombre", "email", "telefono", "cuil"]));
+
+  const persistedSolicitud = (await db.collection("clientes").doc(solicitudId).get()).data();
+  assert.equal(persistedSolicitud.nombreCompleto, original.nombreCompleto);
+  assert.equal(persistedSolicitud.email, original.email);
+  assert.equal(persistedSolicitud.blockedContactId, contactId);
+  assert.equal(persistedSolicitud.blockReason, contact.reason);
+  assert.ok(persistedSolicitud.blockedAt instanceof admin.firestore.Timestamp);
+
+  for (const identifierId of contact.identifierIds) {
+    const index = (await db.collection("blockedIdentifiers").doc(identifierId).get()).data();
+    assert.equal(index.active, true);
+    assert.ok(index.contactIds.includes(contactId));
+  }
+  assert.equal((await db.collection("antifraudEvents").where("blockedContactId", "==", contactId).get()).size, 1);
+
+  const second = await identity.blockSolicitudesFromReport({
+    solicitudIds: [solicitudId],
+    reason: "Otro motivo que no debe reemplazar el primero",
+  }, role);
+  assert.equal(second.results[0].status, "already_blocked");
+  assert.equal((await db.collection("antifraudEvents").where("blockedContactId", "==", contactId).get()).size, 1);
+});
+
+test("concurrent Report calls create one block and do not reactivate an administratively revoked contact", skipOptions, async () => {
+  const reportRole = contextFor("report");
+  const adminRole = contextFor("admin");
+  await Promise.all([seedRole(reportRole), seedRole(adminRole)]);
+  const solicitudId = uid("request");
+  await db.collection("clientes").doc(solicitudId).set(makeSolicitud());
+
+  const calls = await Promise.all([
+    identity.blockSolicitudesFromReport({ solicitudIds: [solicitudId], reason: "Revisión manual válida" }, reportRole),
+    identity.blockSolicitudesFromReport({ solicitudIds: [solicitudId], reason: "Revisión manual válida" }, reportRole),
+  ]);
+  assert.equal(calls.flatMap((item) => item.results).filter((item) => item.status === "blocked").length, 1);
+
+  const contactId = "report_" + solicitudId;
+  const contactBeforeRevoke = (await db.collection("blockedContacts").doc(contactId).get()).data();
+  const eventAtBeforeRevoke = contactBeforeRevoke.eventAt.toMillis();
+  await identity.manageBlockedContact({ action: "revoke", id: contactId }, adminRole);
+  const revoked = (await db.collection("blockedContacts").doc(contactId).get()).data();
+  assert.equal(revoked.active, false);
+  assert.equal(revoked.eventAt.toMillis(), eventAtBeforeRevoke);
+
+  const afterRevoke = await identity.blockSolicitudesFromReport({
+    solicitudIds: [solicitudId],
+    reason: "No reactivar el bloqueo revocado",
+  }, reportRole);
+  assert.equal(afterRevoke.results[0].status, "previously_revoked");
+  assert.equal((await db.collection("blockedContacts").doc(contactId).get()).data().active, false);
+});
+
+test("fails atomically when one solicitud in a bulk block is missing", skipOptions, async () => {
+  const role = contextFor("admin");
+  await seedRole(role);
+  const solicitudId = uid("request");
+  await db.collection("clientes").doc(solicitudId).set(makeSolicitud());
+  await assert.rejects(
+    () => identity.blockSolicitudesFromReport({
+      solicitudIds: [solicitudId, uid("missing")],
+      reason: "Revisión manual válida",
+    }, role),
+    (error) => error.code === "not-found"
+  );
+  assert.equal((await db.collection("clientes").doc(solicitudId).get()).data().blockedContactId, undefined);
+  assert.equal((await db.collection("blockedContacts").doc("report_" + solicitudId).get()).exists, false);
+});
+
+test("rejects users without admin/report role and rejects invalid age or missing ownership confirmation", skipOptions, async () => {
+  const userRole = contextFor("user");
+  await seedRole(userRole);
+  const solicitudId = uid("request");
+  await db.collection("clientes").doc(solicitudId).set(makeSolicitud());
+  await assert.rejects(
+    () => identity.blockSolicitudesFromReport({ solicitudIds: [solicitudId], reason: "Revisión manual válida" }, userRole),
+    (error) => error.code === "permission-denied"
+  );
+  await assert.rejects(
+    () => identity.submitSolicitud(makeSolicitud({ fechaNacimiento: "2999-01-01", titularidadConfirmada: true })),
+    (error) => error.details?.reason === "age_out_of_range"
+  );
+  await assert.rejects(
+    () => identity.submitSolicitud(makeSolicitud({ titularidadConfirmada: false })),
+    (error) => error.details?.reason === "ownership_not_confirmed"
+  );
+});
+
+test("concurrent requests sharing an identifier cannot both be accepted", skipOptions, async () => {
+  const sharedEmail = uid("shared") + "@example.test";
+  const firstPayload = makeSolicitud({ cuil: "27123456789", email: sharedEmail, nombre: "Ana", nombreCompleto: "Ana Pérez", titularidadConfirmada: true });
+  const secondPayload = makeSolicitud({ cuil: "27234567890", email: sharedEmail, nombre: "Eva", nombreCompleto: "Eva Gómez", titularidadConfirmada: true });
+  const outcomes = await Promise.allSettled([
+    identity.submitSolicitud(firstPayload),
+    identity.submitSolicitud(secondPayload),
+  ]);
+  const created = outcomes.filter((item) => item.status === "fulfilled");
+  const rejected = outcomes.filter((item) => item.status === "rejected");
+  const outcomeSummary = outcomes.map((item) => item.status === "fulfilled"
+    ? { status: item.status, outcome: item.value.outcome }
+    : { status: item.status, code: item.reason.code, details: item.reason.details });
+  assert.equal(created.length, 1, JSON.stringify(outcomeSummary));
+  assert.equal(rejected.length, 1, JSON.stringify(outcomeSummary));
+  assert.equal(rejected[0].reason.details?.reason, "blocked_contact");
+
+  const blockedEmail = "email_" + crypto.createHash("sha256").update("email:" + sharedEmail).digest("hex");
+  const index = (await db.collection("blockedIdentifiers").doc(blockedEmail).get()).data();
+  assert.equal(index.active, true);
+  for (const contactId of index.contactIds) {
+    const contact = (await db.collection("blockedContacts").doc(contactId).get()).data();
+    assert.equal(contact.active, true);
+    assert.ok(contact.reason);
+  }
+});

@@ -22,6 +22,22 @@ html {
   z-index: 1000;
 }
 
+@media screen and (max-width: 900px) {
+  .App {
+    padding-bottom: 205px;
+  }
+}
+
+@media screen and (max-width: 600px) {
+  .App {
+    padding-bottom: 285px;
+  }
+
+  .app-footer {
+    padding: 12px 14px 14px;
+  }
+}
+
 .global-loading-overlay {
   position: fixed;
   inset: 0;

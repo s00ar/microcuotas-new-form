@@ -2,9 +2,13 @@
   "name": "microcuotas-functions",
   "private": true,
   "engines": {
-    "node": "20"
+    "node": "22"
   },
   "main": "index.js",
+  "scripts": {
+    "test": "node --test",
+    "clientify:fields": "node scripts/list-clientify-custom-fields.js"
+  },
   "dependencies": {
     "firebase-admin": "^12.5.0",
     "firebase-functions": "^4.9.0"

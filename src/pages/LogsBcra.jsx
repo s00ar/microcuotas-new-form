@@ -88,7 +88,7 @@ export default function LogsBcra() {
         if (logMode === "requestId") {
           const requestId = String(logFilter || "").trim();
           if (!requestId) {
-            setLogError("Ingresá un requestId para buscar.");
+            setLogError("Ingrese un requestId para buscar.");
             setLogLoading(false);
             return;
           }
@@ -100,7 +100,7 @@ export default function LogsBcra() {
         } else if (logMode === "cuil") {
           const cuilHash = await hashCuil(logFilter);
           if (!cuilHash) {
-            setLogError("Ingresá un CUIL válido de 11 dígitos.");
+            setLogError("Ingrese un CUIL válido de 11 dígitos.");
             setLogLoading(false);
             return;
           }

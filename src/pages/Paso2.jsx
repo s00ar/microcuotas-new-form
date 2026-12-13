@@ -3,10 +3,10 @@ import { useNavigate, useLocation } from "react-router-dom";
 import React, { useEffect, useState } from "react";
 import Banner from "../components/Header";
 import LottieAnim from "../components/LottieAnim";
+import { isAgeAllowed } from "../utils/age";
 
 const CONTACTO = "11 4268 1704";
-const MINIMUM_AGE_MONTHS = 30 * 12; // 30 años
-const MINOR_ERROR_MESSAGE = `Debes ser mayor de 30 años para continuar. Comunicate al telefono de linea ${CONTACTO} si necesitas asistencia.`;
+const AGE_ERROR_MESSAGE = `Debe tener entre 30 y 70 años inclusive para continuar. Comuníquese al teléfono ${CONTACTO} si necesita asistencia.`;
 
 function Paso2() {
   const navigate = useNavigate();
@@ -21,17 +21,6 @@ function Paso2() {
     }
   }, [cuotas, monto, navigate]);
 
-  const isAdult = (date) => {
-    const birth = new Date(date);
-    const today = new Date();
-    let months =
-      (today.getFullYear() - birth.getFullYear()) * 12 + (today.getMonth() - birth.getMonth());
-    if (today.getDate() < birth.getDate()) {
-      months--;
-    }
-    return months >= MINIMUM_AGE_MONTHS;
-  };
-
   const handleBirthdateChange = (event) => {
     setBirthdate(event.target.value);
     setError("");
@@ -42,8 +31,8 @@ function Paso2() {
       setError("La fecha de nacimiento es obligatoria");
       return;
     }
-    if (!isAdult(birthdate)) {
-      setError(MINOR_ERROR_MESSAGE);
+    if (!isAgeAllowed(birthdate).allowed) {
+      setError(AGE_ERROR_MESSAGE);
       return;
     }
     navigate("/paso3", { state: { cuotas, monto, birthdate } });

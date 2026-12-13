@@ -1,16 +1,149 @@
-.app-footer a{
-    color: rgb(133, 195, 248);
+.app-footer {
+    box-sizing: border-box;
+}
+
+.app-footer__version {
+    position: absolute;
+    right: 6px;
+    bottom: 3px;
+    color: rgba(255, 255, 255, 0.48);
+    font-size: 0.58rem;
+    font-weight: 400;
+    letter-spacing: 0.02em;
+    line-height: 1;
+    pointer-events: none;
+}
+
+.app-footer a {
+    color: #85c3f8;
     text-decoration: none;
 }
+
+.app-footer a:hover {
+    text-decoration: underline;
+}
+
+.app-footer__content {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 1280px;
+    margin: 0 auto;
+}
+
+.app-footer__top,
+.app-footer__bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 20px;
+    flex-wrap: wrap;
+}
+
+.app-footer__summary,
+.app-footer__company,
+.app-footer__contact {
+    margin: 0;
+}
+
+.app-footer__summary {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex: 1 1 420px;
+    min-width: 280px;
+}
+
+.app-footer__title {
+    margin: 0;
+    font-size: 0.9rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.app-footer__description {
+    margin: 0;
+    font-size: 0.8rem;
+    line-height: 1.35;
+    color: rgba(255, 255, 255, 0.82);
+}
+
+.app-footer__metrics,
+.app-footer__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.app-footer__metrics {
+    flex: 1 1 500px;
+    justify-content: flex-end;
+}
+
+.app-footer__metrics li {
+    padding: 4px 8px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    font-size: 0.76rem;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.app-footer__company {
+    flex: 1 1 360px;
+    font-size: 0.76rem;
+    line-height: 1.35;
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.app-footer__links {
+    flex: 1 1 380px;
+    justify-content: center;
+}
+
+.app-footer__links a,
+.app-footer__contact {
+    font-size: 0.76rem;
+    white-space: nowrap;
+}
+
+.app-footer__contact {
+    color: rgba(255, 255, 255, 0.9);
+}
+
+@media screen and (max-width: 900px) {
+    .app-footer__top,
+    .app-footer__bottom,
+    .app-footer__summary {
+        align-items: flex-start;
+    }
+
+    .app-footer__metrics,
+    .app-footer__links {
+        justify-content: flex-start;
+    }
+}
+
 @media screen and (max-width: 600px) {
-    .app-footer{
-        display: flex;
+    .app-footer__content {
+        gap: 10px;
+    }
+
+    .app-footer__summary {
         flex-direction: column;
+        gap: 4px;
+        min-width: 0;
     }
-    .app-footer a{
-        padding-top: 10px;
-    }
-    .footer-text {
-        font-size: 0.8rem;
+
+    .app-footer__metrics li,
+    .app-footer__links a,
+    .app-footer__company,
+    .app-footer__contact,
+    .app-footer__description {
+        white-space: normal;
     }
 }

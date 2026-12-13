@@ -6,14 +6,18 @@ import {
   updateSimulationParams
 } from '../firebase'
 import Banner from "../components/Header-Loged";
+import { useContactSettings } from "../components/ContactSettingsProvider";
+import { WHATSAPP_PHONE, normalizeWhatsAppPhone } from "../config/whatsapp";
 
 export default function Options() {
   const navigate = useNavigate()
+  const { setWhatsappPhone } = useContactSettings()
   const [form, setForm] = useState({
     minCuotas: 2,
     maxCuotas: 12,
     minMonto: 50000,
     maxMonto: 500000,
+    whatsappPhone: WHATSAPP_PHONE,
     interesesPorCuota: {}
   })
   const [loading, setLoading] = useState(true)
@@ -28,9 +32,10 @@ export default function Options() {
           maxCuotas,
           minMonto,
           maxMonto,
-          interesesPorCuota = {}
+          interesesPorCuota = {},
+          whatsappPhone = WHATSAPP_PHONE
         } = await getSimulationParams()
-        setForm({ minCuotas, maxCuotas, minMonto, maxMonto, interesesPorCuota })
+        setForm({ minCuotas, maxCuotas, minMonto, maxMonto, interesesPorCuota, whatsappPhone })
       } catch (err) {
         console.error('Error al leer params:', err)
       } finally {
@@ -43,6 +48,10 @@ export default function Options() {
   const handleChange = e => {
     const { name, value } = e.target
     setForm(f => ({ ...f, [name]: Number(value) }))
+  }
+
+  const handlePhoneChange = e => {
+    setForm(f => ({ ...f, whatsappPhone: e.target.value }))
   }
 
   const handleInteresChange = (cuota, value) => {
@@ -59,11 +68,18 @@ export default function Options() {
     e.preventDefault()
     setSaving(true)
     try {
-      await updateSimulationParams(form)
+      const params = { ...form, whatsappPhone: normalizeWhatsAppPhone(form.whatsappPhone) }
+      await updateSimulationParams(params)
+      setForm(params)
+      setWhatsappPhone(params.whatsappPhone)
       alert('Parámetros guardados correctamente')
     } catch (err) {
       console.error('Error al guardar params:', err)
-      alert('Error al guardar parámetros')
+      const errorCode = err?.code || 'error-desconocido'
+      const message = errorCode === 'permission-denied'
+        ? 'No tiene permisos para guardar. Verifique que su usuario tenga el rol admin y que las reglas de Firestore estén desplegadas en el proyecto correcto.'
+        : `Error al guardar parámetros (${errorCode}). Revise la consola para obtener más detalles.`
+      alert(message)
     } finally {
       setSaving(false)
     }
@@ -88,6 +104,23 @@ export default function Options() {
         <h2 className="admin__title">Opciones del Sistema</h2>
       </div>
       <form onSubmit={handleSubmit}>
+        <fieldset style={{ marginBottom: 20, padding: 10 }}>
+          <legend>Contacto</legend>
+          <label style={{ display: 'block', marginBottom: 8 }}>
+            Teléfono de WhatsApp y del footer:
+            <input
+              type="tel"
+              name="whatsappPhone"
+              value={form.whatsappPhone}
+              onChange={handlePhoneChange}
+              placeholder="5491123214014"
+              pattern="[0-9+() -]{10,}"
+              required
+              style={{ marginLeft: 8 }}
+            />
+          </label>
+          <small>Ingrese el número con código de país y área. Ejemplo: 5491123214014.</small>
+        </fieldset>
         <fieldset style={{ marginBottom: 20, padding: 10 }}>
           <legend>Rangos de Cuotas y Montos</legend>
 

@@ -147,7 +147,7 @@ return (
             className="register__textBox"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="Casilla de e-mail"
+            placeholder="Correo electrónico"
             required // Requiere que el campo esté lleno
             pattern="[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$" // Requiere un formato de correo electrónico válido
         />

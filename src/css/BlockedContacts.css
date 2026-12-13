@@ -1,0 +1,24 @@
+.blocked-page { min-height: 100vh; background: #f5f7fa; color: #17212b; }
+.blocked-content { max-width: 1200px; margin: 0 auto; padding: 28px 20px 100px; }
+.blocked-content h1 { margin: 0 0 6px; }
+.blocked-add-dropdown { margin: 20px 0; background: #fff; border-radius: 10px; box-shadow: 0 2px 10px #00000012; }
+.blocked-add-dropdown summary { padding: 15px 18px; cursor: pointer; color: #fff; background: #0707a8; border-radius: 10px; font-weight: 700; }
+.blocked-add-dropdown[open] summary { border-radius: 10px 10px 0 0; }
+.blocked-form { display: grid; grid-template-columns: repeat(3, minmax(180px, 1fr)); gap: 12px; margin: 12px 0 24px; padding: 18px; background: #fff; border-radius: 10px; box-shadow: 0 2px 10px #00000012; }
+.blocked-form--add { margin: 0; box-shadow: none; }
+.blocked-form--edit h2 { grid-column: 1 / -1; margin: 0; }
+.blocked-form input { min-width: 0; padding: 10px; border: 1px solid #ccd3dc; border-radius: 5px; }
+.blocked-form-field, .blocked-search { display: grid; gap: 6px; }
+.blocked-form-field span, .blocked-search span { font-size: .9rem; font-weight: 600; }
+.blocked-form select, .blocked-search input { width: 100%; padding: 10px; border: 1px solid #ccd3dc; border-radius: 5px; background: #fff; color: inherit; }
+.blocked-table td { min-width: 115px; }
+.blocked-search { max-width: 520px; margin: 0 0 16px; }
+.blocked-form button, .blocked-table button { padding: 9px 13px; border: 0; border-radius: 5px; cursor: pointer; background: #0707a8; color: #fff; }
+.blocked-form button:disabled, .blocked-table button:disabled { opacity: .55; cursor: wait; }
+.blocked-error { color: #a40000; font-weight: 600; }
+.blocked-table-wrap { overflow-x: auto; background: #fff; border-radius: 10px; box-shadow: 0 2px 10px #00000012; }
+.blocked-table { width: 100%; border-collapse: collapse; }
+.blocked-table th, .blocked-table td { padding: 12px; border-bottom: 1px solid #e5e8ed; text-align: left; }
+.blocked-table th { background: #0d3150; color: #fff; }
+.blocked-table td { vertical-align: top; }
+@media (max-width: 760px) { .blocked-form { grid-template-columns: 1fr; } }

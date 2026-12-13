@@ -8,10 +8,10 @@ import saveSolicitud, {
   saveAceptada,
   savePendiente,
   saveRechazo,
-  validateTarjetaContact,
 } from "../solicitudes";
 import * as solicitudesModule from "../solicitudes";
 import { signInAnonymously } from "firebase/auth";
+import { httpsCallable } from "firebase/functions";
 import {
   addDoc,
   collection,
@@ -34,9 +34,17 @@ jest.mock("firebase/auth", () => ({
   signInAnonymously: jest.fn(),
 }));
 
+jest.mock("firebase/functions", () => ({
+  httpsCallable: jest.fn(() => async (payload) => {
+    const { addDoc: mockedAddDoc } = require("firebase/firestore");
+    const ref = await mockedAddDoc(null, payload);
+    return { data: { applicationId: ref.id } };
+  }),
+}));
+
 jest.mock("../../firebase", () => {
   const auth = { currentUser: { uid: "demo-user" } };
-  return { db: { projectId: "demo-project" }, auth };
+  return { db: { projectId: "demo-project" }, functions: {}, auth };
 });
 
 const { auth: mockAuth } = require("../../firebase");
@@ -55,6 +63,10 @@ const buildSnapshot = (docs) => {
 describe("solicitudes service helpers", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    httpsCallable.mockImplementation(() => async (payload) => {
+      const ref = await addDoc(null, payload);
+      return { data: { applicationId: ref.id } };
+    });
     getDocs.mockResolvedValue(buildSnapshot([]));
     addDoc.mockResolvedValue({ id: "mock-doc" });
     serverTimestamp.mockReturnValue("server-timestamp");
@@ -154,7 +166,6 @@ describe("solicitudes service helpers", () => {
     const payload = addDoc.mock.calls[0][1];
     expect(payload.estado).toBe("rechazada");
     expect(payload.resultadoEvaluacionCodigo).toBe(RESULTADOS_EVALUACION.MORA_ACTIVA.codigo);
-    expect(payload.timestamp).toBe("server-timestamp");
   });
 
   it("omite guardar rechazos por menor de 30 años", async () => {
@@ -164,8 +175,11 @@ describe("solicitudes service helpers", () => {
       cuil: "20-12345678-9",
     });
 
-    expect(addDoc).not.toHaveBeenCalled();
-    expect(getDocs).not.toHaveBeenCalled();
+    expect(addDoc).toHaveBeenCalled();
+    expect(addDoc.mock.calls[0][1]).toMatchObject({
+      estado: "rechazada",
+      tipoPrestamo: "personal",
+    });
   });
 
   it("omite guardar rechazos por menor de 30 años aun sin codigo", async () => {
@@ -177,14 +191,17 @@ describe("solicitudes service helpers", () => {
       cuil: "20-12345678-9",
     });
 
-    expect(addDoc).not.toHaveBeenCalled();
-    expect(getDocs).not.toHaveBeenCalled();
+    expect(addDoc).toHaveBeenCalled();
+    expect(addDoc.mock.calls[0][1]).toMatchObject({
+      estado: "rechazada",
+      tipoPrestamo: "personal",
+    });
   });
 
   it("saves solicitudes aceptadas normalizando campos", async () => {
     addDoc.mockResolvedValueOnce({ id: "aceptada-1" });
     const uniqueSpy = jest.spyOn(solicitudesModule, "isFieldUnique").mockResolvedValue(true);
-    await saveAceptada({
+    const applicationId = await saveAceptada({
       nombre: "Demo",
       apellido: "Test",
       cuil: "20-12345678-9",
@@ -197,6 +214,7 @@ describe("solicitudes service helpers", () => {
     expect(payload.telefono).toBe("01140001234");
     expect(payload.email).toBe("demo@mail.com");
     expect(payload.estado).toBe("aceptada");
+    expect(applicationId).toBe("aceptada-1");
     uniqueSpy.mockRestore();
   });
 
@@ -225,18 +243,51 @@ describe("solicitudes service helpers", () => {
     uniqueSpy.mockRestore();
   });
 
-  it("reintenta guardar tras autenticarse cuando falta permiso en el primer intento", async () => {
+  it("permite repetir el CUIL de prueba aprobado sin omitir la unicidad de contacto", async () => {
+    addDoc.mockResolvedValueOnce({ id: "aceptada-test-repetida" });
+    getDocs
+      .mockResolvedValueOnce(buildSnapshot([]))
+      .mockResolvedValueOnce(buildSnapshot([]));
+
+    await expect(
+      saveAceptada({
+        nombre: "Cliente",
+        apellido: "Prueba",
+        cuil: "20-30394809-1",
+        telefono: "1140000001",
+        email: "prueba-repetida@mail.com",
+      })
+    ).resolves.toBe("aceptada-test-repetida");
+
+    expect(getDocs).not.toHaveBeenCalled();
+  });
+
+  it("omite el limite del CUIL de prueba incluso si la solicitud queda pendiente", async () => {
+    addDoc.mockResolvedValueOnce({ id: "pendiente-test-repetida" });
+    getDocs
+      .mockResolvedValueOnce(buildSnapshot([]))
+      .mockResolvedValueOnce(buildSnapshot([]));
+
+    await expect(
+      savePendiente({
+        nombre: "Cliente",
+        apellido: "Prueba",
+        cuil: "20-30394809-1",
+        telefono: "1140000002",
+        email: "prueba-pendiente@mail.com",
+      })
+    ).resolves.toMatchObject({ id: "pendiente-test-repetida" });
+
+    expect(getDocs).not.toHaveBeenCalled();
+  });
+
+  it("autentica anónimamente antes de invocar el backend", async () => {
     mockAuth.currentUser = null;
-    const permissionError = new Error("Missing or insufficient permissions");
-    permissionError.code = "permission-denied";
-    addDoc
-      .mockRejectedValueOnce(permissionError)
-      .mockResolvedValueOnce({ id: "aceptada-retry" });
+    addDoc.mockResolvedValueOnce({ id: "aceptada-retry" });
     signInAnonymously.mockImplementation(async () => {
       mockAuth.currentUser = { uid: "anon-user" };
       return { user: mockAuth.currentUser };
     });
-    const uniqueSpy = jest.spyOn(solicitudesModule, "isFieldUnique").mockResolvedValue(true);
 
     await expect(
       saveAceptada({
@@ -249,120 +300,27 @@ describe("solicitudes service helpers", () => {
     ).resolves.toBeDefined();
 
     expect(signInAnonymously).toHaveBeenCalledTimes(1);
-    expect(addDoc).toHaveBeenCalledTimes(2);
-    uniqueSpy.mockRestore();
+    expect(addDoc).toHaveBeenCalledTimes(1);
   });
 
-  it("throws duplicate_fields when uniqueness checks fail", async () => {
-    getDocs.mockResolvedValueOnce(
-      buildSnapshot([{ telefono: "1140000000", estado: "pendiente", cuil: "20123456789" }])
-    );
+  it("maps backend identity conflicts to blocked_contact", async () => {
+    httpsCallable.mockReturnValueOnce(async () => {
+      throw { details: { reason: "blocked_contact" } };
+    });
 
     await expect(
       saveSolicitud({
         telefono: "1140000000",
         email: "demo@mail.com",
       })
-    ).rejects.toMatchObject({ code: "duplicate_fields", fields: ["telefono"] });
+    ).rejects.toMatchObject({ code: "blocked_contact" });
     expect(addDoc).not.toHaveBeenCalled();
   });
 
-  it("detects contactos de tarjeta asociados a otro nombre", async () => {
-    const oldDate = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000);
-    getDocs
-      .mockResolvedValueOnce(
-        buildSnapshot([
-          { telefono: "1140000000", nombreCompleto: "Otro Cliente", timestamp: oldDate },
-        ])
-      )
-      .mockResolvedValueOnce(buildSnapshot([]));
-
-    const result = await validateTarjetaContact({
-      telefono: "11 4000-0000",
-      email: "nuevo@mail.com",
-      nombreCompleto: "Demo Test",
-      cuil: "20-12345678-9",
-    });
-
-    expect(result.ok).toBe(false);
-    expect(result.conflictos).toEqual(["telefono"]);
-    expect(result.recientes).toEqual([]);
-  });
-
-  it("bloquea contactos de tarjeta usados en los ultimos 30 dias", async () => {
-    const recentDate = new Date();
-    getDocs
-      .mockResolvedValueOnce(
-        buildSnapshot([{ telefono: "1140000000", nombreCompleto: "Demo Test", timestamp: recentDate }])
-      )
-      .mockResolvedValueOnce(
-        buildSnapshot([{ email: "demo@mail.com", nombreCompleto: "Demo Test", fechaSolicitud: recentDate }])
-      );
-
-    const result = await validateTarjetaContact({
-      telefono: "1140000000",
-      email: "demo@mail.com",
-      nombreCompleto: "Demo Test",
-      cuil: "20-12345678-9",
-    });
-
-    expect(result.ok).toBe(false);
-    expect(result.recientes).toEqual(expect.arrayContaining(["telefono", "email"]));
-    expect(result.conflictos).toEqual([]);
-  });
-
-  it("bloquea contactos de tarjeta por datos duplicados", async () => {
-    getDocs
-      .mockResolvedValueOnce(buildSnapshot([])) // uso telefono
-      .mockResolvedValueOnce(buildSnapshot([])) // uso email
-      .mockResolvedValueOnce(
-        buildSnapshot([{ telefono: "1140000000", estado: "pendiente", cuil: "20123456789" }])
-      ) // telefono duplicado
-      .mockResolvedValueOnce(buildSnapshot([])) // email unico
-      .mockResolvedValueOnce(buildSnapshot([])); // cuil unico
-
-    const result = await validateTarjetaContact({
-      telefono: "1140000000",
-      email: "demo@mail.com",
-      nombreCompleto: "Demo Test",
-      cuil: "20-12345678-9",
-    });
-
-    expect(result.ok).toBe(false);
-    expect(result.duplicados).toEqual(["telefono"]);
-    expect(result.recientes).toEqual([]);
-    expect(result.conflictos).toEqual([]);
-  });
-
-  it("bloquea contactos de tarjeta por CUIL duplicado", async () => {
-    const cuilRecencySpy = jest.spyOn(solicitudesModule, "isCuilRegistrable").mockResolvedValue(true);
-    getDocs
-      .mockResolvedValueOnce(buildSnapshot([])) // uso telefono
-      .mockResolvedValueOnce(buildSnapshot([])) // uso email
-      .mockResolvedValueOnce(buildSnapshot([])) // telefono unico
-      .mockResolvedValueOnce(buildSnapshot([])) // email unico
-      .mockResolvedValueOnce(buildSnapshot([{ cuil: "20123456789", estado: "pendiente" }])); // cuil duplicado
-
-    const result = await validateTarjetaContact({
-      telefono: "1140000000",
-      email: "demo@mail.com",
-      nombreCompleto: "Demo Test",
-      cuil: "20-12345678-9",
-    });
-
-    expect(result.ok).toBe(false);
-    expect(result.duplicados).toEqual(["cuil"]);
-    expect(result.recientes).toEqual([]);
-    expect(result.conflictos).toEqual([]);
-
-    cuilRecencySpy.mockRestore();
-  });
-
   it("evita guardar solicitudes con CUIL ya existente", async () => {
-    getDocs
-      .mockResolvedValueOnce(buildSnapshot([])) // telefono unico
-      .mockResolvedValueOnce(buildSnapshot([])) // email unico
-      .mockResolvedValueOnce(buildSnapshot([{ cuil: "20123456789", estado: "pendiente" }])); // cuil duplicado
+    httpsCallable.mockReturnValueOnce(async () => {
+      throw { details: { reason: "recent_cuil" } };
+    });
 
     await expect(
       saveAceptada({
@@ -376,7 +334,7 @@ describe("solicitudes service helpers", () => {
     expect(addDoc).not.toHaveBeenCalled();
   });
 
-  it("evita guardar rechazos con CUIL duplicado", async () => {
+  it("guarda rechazos aunque el CUIL tenga solicitudes históricas", async () => {
     getDocs.mockResolvedValueOnce(buildSnapshot([{ cuil: "20123456789", estado: "rechazada" }]));
 
     await expect(
@@ -385,7 +343,7 @@ describe("solicitudes service helpers", () => {
         motivoRechazoCodigo: "bcra_mora_activa",
         cuil: "20-12345678-9",
       })
-    ).rejects.toMatchObject({ code: "duplicate_fields", fields: ["cuil"] });
-    expect(addDoc).not.toHaveBeenCalled();
+    ).resolves.toBeDefined();
+    expect(addDoc).toHaveBeenCalled();
   });
 });

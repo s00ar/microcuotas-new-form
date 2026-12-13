@@ -1,124 +1,73 @@
-Changes made to version 1.1.5
+# Microcuotas
 
-Added url input from the Simulador de Prestamos app to the Verification.jsx component
+Aplicación React con autenticación de Firebase, solicitudes, reportes administrativos, evaluación BCRA y controles antifraude.
 
-# Documentación actualizada
+## Producción autorizada
 
-Consulta `docs/PROJECT_OVERVIEW.md` para un resumen de funcionalidades, cambios recientes y la guía rápida de pruebas automatizadas incorporadas.
+- **Firebase Project ID:** microcuotas-dev
+- **Nombre visible actual:** Microcuotas-Dev
+- **Alias locales:** default y prod apuntan ambos a microcuotas-dev.
+- **Frontend productivo:** https://app.microcuotas.com.ar
+- **Hosting del frontend:** Hostinger
+- **Cloud Functions:** Node.js 22
 
-## Escenarios de prueba BCRA
+microcuotas-dev es el único proyecto Firebase autorizado para operaciones productivas. No agregue otro proyecto o alias de producción a .firebaserc, variables de entorno, scripts o pipelines. Los despliegues de Firebase pasan por scripts/check-firebase-production.js; la validación falla si el destino no es microcuotas-dev o los alias no coinciden.
 
-Utiliza los siguientes CUIL para simular las respuestas del paso de validación con el BCRA:
-- `20303948091`: solicitud aprobada.
-- `20303948092`: rechazo por demasiados productos activos.
-- `20303948093`: rechazo por mora activa en productos vigentes.
-- `20303948094`: rechazo por no registrar productos.
-- `20303948095`: rechazo por mora en el historial reciente.
-- `20303948096`: error o ausencia de datos reportados por el servicio.
+El frontend se publica en Hostinger. El bloque hosting de firebase.json no es el mecanismo operativo para publicar app.microcuotas.com.ar.
 
-# Loans pre aproval form
+El estado de publicación, las validaciones productivas, la conciliación de datos y los pendientes están registrados en [docs/production-status-2026-12-13.md](docs/production-status-2026-12-13.md). La UI y las Functions nuevas están en el árbol local; el frontend de Hostinger todavía requiere publicación y validación de hashes antes de activar la validación antifraude nueva.
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+## Flujos principales
 
-## Scripts Structure
+- Solicitudes públicas mediante la callable submitSolicitud, con validación de edad de 30 a 70 años y confirmación de titularidad en el servidor.
+- Rechazo antifraude con mensaje público sin datos personales de terceros.
+- Bloqueo manual desde Contactos bloqueados y bloqueo individual o masivo desde Reportes mediante transacciones.
+- Edición de reportes limitada a los roles admin y report. Las solicitudes originales no se eliminan desde Reportes.
+- Identificadores antifraude y eventos protegidos de escrituras directas desde el cliente.
+- Revocación administrativa de bloqueos con conservación de fecha, motivo y trazabilidad.
 
-In the SRC project directory:
+## Pruebas y compilación
 
-│   App.css
-│   App.js
-│   App.test.js
-│   firebase.js
-│   index.css
-│   index.js
-│   reportWebVitals.js
-│   setupTests.js
-│
-├───assets
-│       logo-blanco.png
-│       logo_textoblanco_fondotransp.png
-│
-├───components
-│       Footer.jsx
-│       Header.jsx
-│
-├───css
-│       App.css
-│       Dashboard.css
-│       Footer.css
-│       Header.css
-│       Login.css
-│       Register.css
-│       Reset.css
-│
-├───pages
-│       ClientForm.jsx
-│       Dashboard.js
-│       Login.js
-│       Register.js
-│       Report.js
-│       Reset.js
-│
-└───utils
-        imports.js
+Desde la raíz del repositorio:
 
+    npm test -- --watchAll=false --runInBand
+    npm run build
 
-### `CSS`
+Pruebas de Cloud Functions:
 
-In this folder there are style for each component and each view that needs it
+    Push-Location functions
+    npm test
+    Pop-Location
 
-### `utils`
+Pruebas de reglas Firestore con el proyecto ficticio demo-microcuotas:
 
-Within this folder you can find the imports.js file.
+    Push-Location tests/firestore
+    npm test
+    Pop-Location
 
-### `pages`
+Las pruebas transaccionales de Functions se ejecutan con Firestore Emulator. Consulte docs/QA.md.
 
-** ClientForm.jsx **
-Main form where loan seeker users will fill their contact information and all the documents requiered to fulfill their requested loans.
+## Despliegue Firebase
 
-** Dashboard.js **
-Main entry point for the app. This page should display a field called CUIT where user will enter their unique goverment ids (CUIT) and the web app should check the database in order to make sure this id was not used in the last month.
+Use el wrapper que fuerza el proyecto productivo y el hook de validación:
 
+    .\scripts\deploy-firebase-production.ps1 -Only functions:blockSolicitudesFromReport,functions:manageBlockedContact,functions:listBlockedContacts
 
-** Login.js **
+Para desplegar `submitSolicitud` y las reglas después de publicar el frontend y verificar sus hashes:
 
-** Register.js **
+    .\scripts\deploy-firebase-production.ps1 -Only functions:submitSolicitud,firestore:rules -FrontendReleaseManifest .\artifacts\release\manifest-20261213-final.json
 
-** Report.js **
-This is the main dashboard for the admin user. The idea is that the user can use this dashboard to get the list of users who submited the form.
+No despliegue Firestore ni Functions con un destino distinto de microcuotas-dev. Consulte docs/PRODUCTION.md para el procedimiento de verificación y rollback.
 
-** Reset.js **
+## Datos de prueba BCRA
 
-### `components`
+Estos CUIL están reservados para las respuestas determinísticas de test y no representan clientes:
 
-In this directory you can find both the Footer and Header files for use trought the project 
+- 20303948091: aprobada.
+- 20303948092: demasiados productos activos.
+- 20303948093: mora activa.
+- 20303948094: sin productos.
+- 20303948095: mora histórica.
+- 20303948096: sin datos o error de consulta.
 
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+Use identificadores sintéticos únicos para pruebas de persistencia y limpie solamente los registros creados por esa prueba. Conserve los eventos de auditoría.

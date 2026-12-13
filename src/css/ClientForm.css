@@ -9,6 +9,24 @@
 .firsth1{
   margin-top: 1rem;
 }
+.verification__ownership-notice {
+  width: min(90%, 960px);
+  margin: 1.5rem auto 0;
+  padding: 1rem;
+  border-left: 4px solid #d88a00;
+  border-radius: 4px;
+  background: #fff7e6;
+  color: #342600;
+  line-height: 1.5;
+}
+.verification__ownership-confirmation {
+  display: flex;
+  align-items: flex-start;
+  gap: .65rem;
+  width: min(90%, 960px);
+  margin: .75rem auto;
+  line-height: 1.45;
+}
 .form__container{
   display: flex;
   flex-direction: row;

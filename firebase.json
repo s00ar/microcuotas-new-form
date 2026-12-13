@@ -1,12 +1,15 @@
 {
   "firestore": {
-    "rules": "firestore.rules"
+    "rules": "firestore.rules",
+    "predeploy": ["node scripts/check-firebase-production.js --require-wrapper"]
   },
   "functions": {
-    "source": "functions"
+    "source": "functions",
+    "predeploy": ["node scripts/check-firebase-production.js --require-wrapper"]
   },
   "hosting": {
     "public": "public",
+    "predeploy": ["node scripts/check-firebase-production.js --deny-firebase-hosting"],
     "ignore": [
       "firebase.json",
       "**/.*",

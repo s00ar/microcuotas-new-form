@@ -1,11 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuthState } from "react-firebase-hooks/auth";
-import { auth, db, deleteDoc, fetchContactsData, deleteOldClientesBefore, logout } from "../firebase";
+import {
+  auth,
+  db,
+  fetchContactsData,
+  logout,
+  ensureUserProfileDocument,
+  functions,
+} from "../firebase";
+import firebaseConfig from "../firebase";
 import { Link, useNavigate } from "react-router-dom";
 import { doc, updateDoc } from "firebase/firestore";
+import { httpsCallable } from "firebase/functions";
 import "../css/Report.css";
 import Logo from "../assets/logo_textoblanco_fondotransp.png";
 import { useGlobalLoadingEffect } from "../components/GlobalLoadingProvider";
+import {
+  formatSolicitudEstadoLabel,
+  SOLICITUD_ESTADOS,
+} from "../config/solicitud";
 
 import Banner from "../components/Header-Loged";
 
@@ -37,10 +50,12 @@ const BCRA_HEALTHCHECK_CUIL = process.env.REACT_APP_BCRA_HEALTHCHECK_CUIL || "20
 const BCRA_HEALTHCHECK_TIMEOUT_MS = 9000;
 const BCRA_MISSING_DATA_SHORT = "No pudimos validar la informacion del BCRA";
 const BCRA_MISSING_DATA_NORMALIZED_PREFIX = normalizeAndStripAccents(BCRA_MISSING_DATA_SHORT);
-const BCRA_TOOLTIP_DEUDA_ACTUAL_VERIFICADA =
-  "Se obtuvieron exitosamente los datos de deudas actuales del BCRA";
-const BCRA_TOOLTIP_DEUDA_HISTORICA_VERIFICADA =
-  "Se obtuvieron exitosamente los datos de historial crediticio del BCRA";
+
+const SOLICITUD_ESTADO_EDIT_OPTIONS = Object.freeze([
+  { value: SOLICITUD_ESTADOS.PREAPROBADA, label: "Preaprobada" },
+  { value: SOLICITUD_ESTADOS.RECHAZADA, label: "Rechazada" },
+  { value: SOLICITUD_ESTADOS.PENDIENTE, label: "Pendiente" },
+]);
 
 const normalizeMotivoForReport = (value) => {
   const raw = toSafeString(value);
@@ -72,7 +87,7 @@ const normalizeMotivoForReport = (value) => {
 };
 
 const RESULTADOS_EVALUACION = Object.freeze({
-  MENOR_21: { codigo: 1, descripcion: "Rechazo por menor de 30 años." },
+  MENOR_21: { codigo: 1, descripcion: "Rechazo por edad fuera del rango permitido (30 a 70 años)." },
   DEMASIADOS_ACTIVOS: { codigo: 2, descripcion: "Rechazo por más de 5 productos activos." },
   MORA_ACTIVA: { codigo: 3, descripcion: "Rechazo por situación 2 de los activos." },
   HISTORIAL_SUPERIOR_DOS: {
@@ -295,9 +310,17 @@ const buildClienteDerivedData = (cliente) => {
   const birthDate = parseBirthdateValue(cliente.fechaNacimiento);
   const edad = computeAgeYears(birthDate, timestampDate || new Date());
   const normalizedEstado = normalizeText(cliente.estado);
+  const hasBcraDebtVerified =
+    Boolean(cliente.bcraDeudaActualVerificada) || Boolean(cliente.bcraDeudaHistoricaVerificada);
+  const isFinalSolicitudEstado =
+    normalizedEstado === SOLICITUD_ESTADOS.PREAPROBADA || normalizedEstado === SOLICITUD_ESTADOS.RECHAZADA;
+  // Si el documento ya está en estado final, respetamos el estado aunque haya flags de BCRA.
+  // Los flags de BCRA solo cambian el label/tooltip cuando sigue pendiente.
+  const solicitudEstadoNormalized = isFinalSolicitudEstado ? normalizedEstado : SOLICITUD_ESTADOS.PENDIENTE;
+  const solicitudPendienteConDeudaVerificada = !isFinalSolicitudEstado && hasBcraDebtVerified;
   const rejectionReasonRaw = toSafeString(cliente.motivoRechazo);
   const resultadoDescripcionRaw = toSafeString(cliente.resultadoEvaluacionDescripcion);
-  const aceptada = normalizedEstado === "aceptada";
+  const aceptada = normalizedEstado === SOLICITUD_ESTADOS.PREAPROBADA;
   const resolvedMotivoBase =
     resultadoDescripcionRaw ||
     (aceptada ? "Procesamiento satisfactorio" : rejectionReasonRaw || "Motivo no informado");
@@ -363,6 +386,8 @@ const buildClienteDerivedData = (cliente) => {
     _normalizedMotivo: normalizedResolvedMotivo,
     _motivoOptionValue: motivoOptionValue,
     _estadoNormalized: normalizedEstado,
+    _solicitudEstadoNormalized: solicitudEstadoNormalized,
+    _solicitudPendienteConDeudaVerificada: solicitudPendienteConDeudaVerificada,
     _tipoPrestamo: fallbackTipo || "",
     _tipoPrestamoLabel: tipoPrestamoLabel,
     _suppressMotivoDetalle: suppressMotivoDetalle,
@@ -458,8 +483,9 @@ export default function Admin() {
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [isPurgingOld, setIsPurgingOld] = useState(false);
   const [isPrefetchingOld, setIsPrefetchingOld] = useState(false);
-  const [lastFetchedCursor, setLastFetchedCursor] = useState(null);
   const [hasMoreData, setHasMoreData] = useState(false);
+  const lastFetchedCursorRef = useRef(null);
+  const prefetchInFlightRef = useRef(false);
   const backgroundRunIdRef = useRef(0);
   const lastFetchParamsRef = useRef({ start: undefined, end: undefined });
   const purgeRunRef = useRef(false);
@@ -467,42 +493,50 @@ export default function Admin() {
   const [editingMotivoId, setEditingMotivoId] = useState(null);
   const [editingMotivoValue, setEditingMotivoValue] = useState("");
   const [savingMotivoId, setSavingMotivoId] = useState(null);
+  const [editingSolicitudEstadoId, setEditingSolicitudEstadoId] = useState(null);
+  const [editingSolicitudEstadoValue, setEditingSolicitudEstadoValue] = useState("");
+  const [savingSolicitudEstadoId, setSavingSolicitudEstadoId] = useState(null);
   const [bcraHealth, setBcraHealth] = useState(() => ({
     deudas: { loading: true, ok: null, status: null },
     historico: { loading: true, ok: null, status: null },
   }));
   const [selectedIds, setSelectedIds] = useState(() => new Set());
-  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+  const [isBlockingRequests, setIsBulkDeleting] = useState(false);
   const selectAllRef = useRef(null);
+  const ensuredUserDocRef = useRef(null);
+  const [currentUserRole, setCurrentUserRole] = useState(null);
+  const [loadError, setLoadError] = useState(null);
+  const bcraHealthRef = useRef(bcraHealth);
+  const authInfoRef = useRef({ uid: null, role: null });
 
   useGlobalLoadingEffect(loading || isLoadingData || isPurgingOld);
 
-  const purgeOldRecords = useCallback(async () => {
-    if (purgeRunRef.current) {
+  useEffect(() => {
+    bcraHealthRef.current = bcraHealth;
+  }, [bcraHealth]);
+
+  useEffect(() => {
+    authInfoRef.current = { uid: user?.uid || null, role: currentUserRole || null };
+  }, [user, currentUserRole]);
+
+  useEffect(() => {
+    const uid = user?.uid || null;
+    if (!uid) {
+      ensuredUserDocRef.current = null;
       return;
     }
-    purgeRunRef.current = true;
-    const cutoff = new Date();
-    cutoff.setMonth(cutoff.getMonth() - 3);
-
-    clearReportCache();
-
-    try {
-      setIsPurgingOld(true);
-      let hasMore = true;
-      while (hasMore) {
-        const result = await deleteOldClientesBefore(cutoff, { batchSize: 500 });
-        hasMore = Boolean(result?.hasMore) && (result?.deleted || 0) > 0;
-        if (!hasMore) {
-          break;
-        }
-      }
-    } catch (error) {
-      console.error("Error eliminando registros antiguos:", error);
-    } finally {
-      setIsPurgingOld(false);
+    if (ensuredUserDocRef.current === uid) {
+      return;
     }
-  }, []);
+    ensuredUserDocRef.current = uid;
+    ensureUserProfileDocument(user)
+      .then((profile) => {
+        setCurrentUserRole(profile?.role || null);
+      })
+      .catch((error) => {
+        console.warn("No se pudo asegurar el documento del usuario:", error);
+      });
+  }, [user]);
 
   useEffect(() => {
     const timeout = setTimeout(() => {
@@ -567,6 +601,7 @@ export default function Admin() {
         const payload = await response.json().catch(() => null);
         const ok = Boolean(payload?.ok);
         const status = payload?.status ?? null;
+        console.info("[report] bcra healthcheck result", { key, ok, status });
         if (!cancelled) {
           setBcraHealth((prev) => ({
             ...prev,
@@ -574,6 +609,10 @@ export default function Admin() {
           }));
         }
       } catch (error) {
+        console.warn("[report] bcra healthcheck failed", {
+          key,
+          message: String(error?.message || error || "unknown"),
+        });
         if (!cancelled) {
           setBcraHealth((prev) => ({
             ...prev,
@@ -599,6 +638,16 @@ export default function Admin() {
       const normalizedEnd = end ?? null;
       const cacheKey = buildCacheKey(normalizedStart, normalizedEnd);
       setCurrentCacheKey(cacheKey);
+      setLoadError(null);
+      const authInfo = authInfoRef.current || { uid: null, role: null };
+      console.info("[report] loadClientes start", {
+        start: normalizedStart,
+        end: normalizedEnd,
+        force: Boolean(force),
+        uid: authInfo.uid,
+        rolDetectado: authInfo.role || "sin-rol",
+        bcraHealth: bcraHealthRef.current,
+      });
 
       if (
         !force &&
@@ -627,7 +676,7 @@ export default function Admin() {
       backgroundRunIdRef.current += 1;
       setIsPrefetchingOld(false);
       setHasMoreData(false);
-      setLastFetchedCursor(null);
+      lastFetchedCursorRef.current = null;
       setIsLoadingData(true);
       try {
         const result = await withTimeout(
@@ -647,10 +696,18 @@ export default function Admin() {
           : [];
         const visibleRows = filterVisibleClientes(rows);
         const enrichedRows = visibleRows.map(buildClienteDerivedData);
+        console.info("[report] loadClientes fetched", {
+          rows: rows.length,
+          visibleRows: visibleRows.length,
+          uid: authInfo.uid,
+          rolDetectado: authInfo.role || "sin-rol",
+          bcraHealth: bcraHealthRef.current,
+        });
 
         setFullClientesData(enrichedRows);
         setPage(0);
-        setLastFetchedCursor(result?.lastDoc || null);
+        const initialCursor = result?.lastDoc || null;
+        lastFetchedCursorRef.current = initialCursor;
         const moreAvailable = Boolean(result?.lastDoc) && rows.length >= INITIAL_LIMIT;
         setHasMoreData(moreAvailable);
         lastFetchParamsRef.current = { start: normalizedStart, end: normalizedEnd };
@@ -678,9 +735,22 @@ export default function Admin() {
       } catch (error) {
         if (error?.message === "request-timeout") {
           console.error("Timeout buscando datos del reporte.");
-          alert("La consulta está tardando demasiado. Probá nuevamente con un rango más chico.");
+          alert("La consulta está tardando demasiado. Pruebe nuevamente con un rango más acotado.");
         } else {
           console.error("Error fetching data:", error);
+          console.warn("[report] loadClientes failed", {
+            start: normalizedStart,
+            end: normalizedEnd,
+            uid: authInfo.uid,
+            rolDetectado: authInfo.role || "sin-rol",
+            bcraHealth: bcraHealthRef.current,
+            errorCode: error?.code || null,
+            message: String(error?.message || error || "Error desconocido"),
+          });
+          setLoadError({
+            code: error?.code || null,
+            message: String(error?.message || error || "Error desconocido"),
+          });
         }
       } finally {
         setIsLoadingData(false);
@@ -710,10 +780,10 @@ export default function Admin() {
     return () => {
       cancelled = true;
     };
-  }, [loading, user, navigate, loadClientes, purgeOldRecords]);
+  }, [loading, user, navigate, loadClientes]);
 
   useEffect(() => {
-    if (!hasMoreData || isPrefetchingOld || !lastFetchedCursor) {
+    if (!hasMoreData || prefetchInFlightRef.current || !lastFetchedCursorRef.current) {
       return;
     }
 
@@ -721,9 +791,10 @@ export default function Admin() {
     const runId = backgroundRunIdRef.current;
 
     const fetchInBackground = async () => {
+      prefetchInFlightRef.current = true;
       setIsPrefetchingOld(true);
       try {
-        let cursor = lastFetchedCursor;
+        let cursor = lastFetchedCursorRef.current;
         let more = true;
 
         while (more && !isCancelled) {
@@ -762,18 +833,18 @@ export default function Admin() {
           setFullClientesData((prev) => mergeClientesById(prev, enrichedRows));
 
           cursor = result?.lastDoc || null;
+          lastFetchedCursorRef.current = cursor;
           more = Boolean(cursor) && rows.length >= BACKGROUND_LIMIT;
-          setLastFetchedCursor(cursor);
           setHasMoreData(more);
         }
 
         if (!isCancelled) {
           setHasMoreData(false);
-          setLastFetchedCursor(cursor);
         }
       } catch (error) {
         console.error("Error fetching additional data:", error);
       } finally {
+        prefetchInFlightRef.current = false;
         if (!isCancelled) {
           setIsPrefetchingOld(false);
         }
@@ -785,7 +856,7 @@ export default function Admin() {
     return () => {
       isCancelled = true;
     };
-  }, [hasMoreData, isPrefetchingOld, lastFetchedCursor]);
+  }, [hasMoreData]);
 
   useEffect(() => {
     if (!currentCacheKey) {
@@ -827,8 +898,6 @@ export default function Admin() {
       "cuotas",
       "tipoPrestamo",
       "estado",
-      "Deuda Actual Verificada",
-      "Deuda Histórica Verificada",
       "motivoRechazo",
       "motivoRechazoCodigo",
       "resultadoEvaluacionCodigo",
@@ -849,17 +918,15 @@ export default function Admin() {
     _[6] = e.cuotas;
     _[7] = e._tipoPrestamoLabel || e.tipoPrestamo || "";
     _[8] = e.estado || "";
-    _[9] = e.bcraDeudaActualVerificada ? "Sí" : "No";
-    _[10] = e.bcraDeudaHistoricaVerificada ? "Sí" : "No";
-    _[11] = e._resolvedMotivo || e.motivoRechazo || "";
-    _[12] = e.motivoRechazoCodigo || "";
-    _[13] = e.resultadoEvaluacionCodigo || "";
-    _[14] = normalizeMotivoForReport(e.resultadoEvaluacionDescripcion).text || "";
-    _[15] = e.ingresoMensual || "";
-    _[16] = e.fechaIngreso ? `"${e.fechaIngreso}"` : "";
+    _[9] = e._resolvedMotivo || e.motivoRechazo || "";
+    _[10] = e.motivoRechazoCodigo || "";
+    _[11] = e.resultadoEvaluacionCodigo || "";
+    _[12] = normalizeMotivoForReport(e.resultadoEvaluacionDescripcion).text || "";
+    _[13] = e.ingresoMensual || "";
+    _[14] = e.fechaIngreso ? `"${e.fechaIngreso}"` : "";
     const fecha = e._timestampDate || firebaseTimestampToDate(e.timestamp);
-    _[17] = fecha ? fecha.toISOString() : "";
-    _[18] = "\n";
+    _[15] = fecha ? fecha.toISOString() : "";
+    _[16] = "\n";
     return _;
   });
     var pom = document.createElement("a");
@@ -902,88 +969,83 @@ export default function Admin() {
     });
   };
 
-  const handleDelete = async (recordId) => {
-    if (window.confirm("Estas seguro de eliminar este registro?")) {
-      setIsLoadingData(true);
-      try {
-        const docRef = doc(db, "clientes", recordId);
-        await deleteDoc(docRef);
-        const updatedFull = fullClientesData.filter((cliente) => cliente.id !== recordId);
-        setFullClientesData(updatedFull);
-        setPage((prev) =>
-          Math.max(0, Math.min(prev, Math.ceil((updatedFull.length || 0) / pageSize) - 1))
-        );
-        alert("Registro eliminado correctamente");
-      } catch (error) {
-        console.error("Error eliminando el cliente:", error.message);
-        alert("Hubo un error eliminando el cliente. Por favor volve a intentarlo.");
-      } finally {
-        setIsLoadingData(false);
-      }
-    }
-  };
-
-  const toggleRowSelected = (recordId) => {
-    if (!recordId || isBulkDeleting || isLoadingData) {
-      return;
-    }
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(recordId)) {
-        next.delete(recordId);
-      } else {
-        next.add(recordId);
-      }
-      return next;
-    });
-  };
-
-  const clearSelection = () => setSelectedIds(new Set());
-
-  const deleteSelected = async (idsToDelete) => {
-    const ids = Array.isArray(idsToDelete) ? idsToDelete.filter(Boolean) : [];
-    if (!ids.length || isBulkDeleting) {
+  const blockSolicitudes = async (idsToBlock) => {
+    const ids = [...new Set((Array.isArray(idsToBlock) ? idsToBlock : []).filter(Boolean))];
+    if (!ids.length || isBlockingRequests) return;
+    if (ids.length > 50) {
+      window.alert("Puede bloquear hasta 50 solicitudes por operación.");
       return;
     }
 
-    const count = ids.length;
-    if (!window.confirm(`¿Eliminar ${count} registro${count === 1 ? "" : "s"} seleccionado${count === 1 ? "" : "s"}?`)) {
+    const firstRecord = fullClientesData.find((cliente) => cliente.id === ids[0]);
+    const defaultReason = ids.length === 1
+      ? String(firstRecord?.motivoRechazo || firstRecord?.resultadoEvaluacionDescripcion || "").trim()
+      : "";
+    const reasonInput = window.prompt(
+      "Indique el motivo específico del bloqueo. La solicitud original se conservará.",
+      defaultReason
+    );
+    if (reasonInput === null) return;
+    const reason = String(reasonInput).trim().replace(/\s+/g, " ");
+    if (reason.length < 5) {
+      window.alert("Indique un motivo específico de al menos 5 caracteres.");
       return;
     }
+    const confirmed = window.confirm(
+      "¿Bloquear " + ids.length + " solicitud" + (ids.length === 1 ? "" : "es") + " y conservar sus datos originales?"
+    );
+    if (!confirmed) return;
 
     setIsBulkDeleting(true);
     try {
-      const chunkSize = 20;
-      for (let i = 0; i < ids.length; i += chunkSize) {
-        const chunk = ids.slice(i, i + chunkSize);
-        // eslint-disable-next-line no-await-in-loop
-        await Promise.all(
-          chunk.map(async (id) => {
-            const docRef = doc(db, "clientes", id);
-            await deleteDoc(docRef);
-          })
-        );
-      }
-
-      setFullClientesData((prev) =>
-        (Array.isArray(prev) ? prev : []).filter((cliente) => !ids.includes(cliente.id))
-      );
-      setSelectedIds((prev) => {
-        const next = new Set(prev);
+      const block = httpsCallable(functions, "blockSolicitudesFromReport");
+      const response = await block({ solicitudIds: ids, reason });
+      const results = Array.isArray(response.data?.results) ? response.data.results : [];
+      const statusById = new Map(results.map((item) => [item.solicitudId, item]));
+      const now = new Date();
+      setFullClientesData((previous) => previous.map((cliente) => {
+        const result = statusById.get(cliente.id);
+        if (!result || result.status === "previously_revoked") return cliente;
+        return {
+          ...cliente,
+          blockedAt: cliente.blockedAt || now,
+          blockedContactId: result.blockedContactId || cliente.blockedContactId,
+          blockReason: cliente.blockReason || reason,
+        };
+      }));
+      setSelectedIds((previous) => {
+        const next = new Set(previous);
         ids.forEach((id) => next.delete(id));
         return next;
       });
-      alert("Registros eliminados correctamente");
+      const blockedCount = results.filter((item) => item.status === "blocked").length;
+      const alreadyBlockedCount = results.filter((item) => item.status === "already_blocked").length;
+      const revokedCount = results.filter((item) => item.status === "previously_revoked").length;
+      window.alert(
+        "Bloqueos nuevos: " + blockedCount + ". Ya bloqueadas: " + alreadyBlockedCount + ". " +
+        "Solicitudes con bloqueo revocado que se conservaron sin reactivar: " + revokedCount + "."
+      );
     } catch (error) {
-      console.error("Error eliminando registros seleccionados:", error);
-      alert("Hubo un error eliminando los registros seleccionados. Por favor volve a intentarlo.");
+      console.error("Error bloqueando solicitudes desde Reportes:", error);
+      window.alert("No se pudo completar el bloqueo. Las solicitudes originales se conservaron.");
     } finally {
       setIsBulkDeleting(false);
     }
   };
 
+  const toggleRowSelected = (recordId) => {
+    if (!recordId || isBlockingRequests || isLoadingData) return;
+    setSelectedIds((previous) => {
+      const next = new Set(previous);
+      if (next.has(recordId)) next.delete(recordId);
+      else next.add(recordId);
+      return next;
+    });
+  };
+
+  const clearSelection = () => setSelectedIds(new Set());
   const toggleSelectAllOnPage = () => {
-    if (!pageIds.length || isBulkDeleting || isLoadingData) {
+    if (!pageIds.length || isBlockingRequests || isLoadingData) {
       return;
     }
     setSelectedIds((prev) => {
@@ -1044,12 +1106,114 @@ export default function Admin() {
         error?.code === "permission-denied" || message.toLowerCase().includes("missing or insufficient permissions");
       alert(
         isPermissionDenied
-          ? "No tenés permisos para editar el motivo en Firestore (permission-denied). Verificá haber desplegado `firestore.rules` en el proyecto correcto y estar logueado."
+          ? "No tiene permisos para editar el motivo en Firestore (permission-denied). Verifique que haya desplegado `firestore.rules` en el proyecto correcto y estar logueado."
           : "Hubo un error actualizando el motivo de rechazo. Por favor volve a intentarlo."
       );
       cancelEditMotivo();
     } finally {
       setSavingMotivoId(null);
+    }
+  };
+
+  const resolveSolicitudEstadoEditValue = (cliente) => {
+    const estado = cliente?._solicitudEstadoNormalized || normalizeText(cliente?.estado);
+    if (estado === SOLICITUD_ESTADOS.PREAPROBADA) {
+      return SOLICITUD_ESTADOS.PREAPROBADA;
+    }
+    if (estado === SOLICITUD_ESTADOS.RECHAZADA) {
+      return SOLICITUD_ESTADOS.RECHAZADA;
+    }
+    return SOLICITUD_ESTADOS.PENDIENTE;
+  };
+
+  const beginEditSolicitudEstado = (cliente) => {
+    if (!cliente?.id) {
+      return;
+    }
+    if (savingSolicitudEstadoId) {
+      return;
+    }
+    if (!user?.uid) {
+      console.warn("[report] beginEditSolicitudEstado blocked: missing user uid", {
+        solicitudId: cliente?.id || null,
+      });
+      alert("No tiene una sesión activa. Vuelva a iniciar sesión e intente nuevamente.");
+      return;
+    }
+    console.info("[report] beginEditSolicitudEstado", {
+      solicitudId: cliente.id,
+      estadoActual: cliente?.estado || null,
+      estadoVisible: cliente?._solicitudEstadoNormalized || null,
+      uid: user.uid,
+      rolDetectado: currentUserRole || "sin-rol",
+      pendienteConDeudaVerificada: Boolean(
+        cliente?._solicitudPendienteConDeudaVerificada ||
+          (cliente.bcraDeudaActualVerificada || cliente.bcraDeudaHistoricaVerificada)
+      ),
+    });
+    setEditingSolicitudEstadoId(cliente.id);
+    setEditingSolicitudEstadoValue(resolveSolicitudEstadoEditValue(cliente));
+  };
+
+  const cancelEditSolicitudEstado = () => {
+    if (savingSolicitudEstadoId) {
+      return;
+    }
+    setEditingSolicitudEstadoId(null);
+    setEditingSolicitudEstadoValue("");
+  };
+
+  const saveSolicitudEstadoForCliente = async (cliente, nextValue) => {
+    if (!cliente?.id || savingSolicitudEstadoId) {
+      return;
+    }
+    const option = SOLICITUD_ESTADO_EDIT_OPTIONS.find((entry) => entry.value === nextValue);
+    if (!option) {
+      cancelEditSolicitudEstado();
+      return;
+    }
+
+    setSavingSolicitudEstadoId(cliente.id);
+    try {
+      const docRef = doc(db, "clientes", cliente.id);
+      console.info("[report] saveSolicitudEstadoForCliente attempt", {
+        solicitudId: cliente.id,
+        estadoActual: cliente?.estado || null,
+        estadoDestino: option.value,
+        uid: user?.uid || null,
+        rolDetectado: currentUserRole || "sin-rol",
+      });
+      await updateDoc(docRef, { estado: option.value });
+      setFullClientesData((prev) =>
+        (Array.isArray(prev) ? prev : []).map((row) =>
+          row.id === cliente.id ? buildClienteDerivedData({ ...row, estado: option.value }) : row
+        )
+      );
+      cancelEditSolicitudEstado();
+    } catch (error) {
+      console.error("Error actualizando estado de solicitud:", error);
+      const message = String(error?.message || "");
+      const isPermissionDenied =
+        error?.code === "permission-denied" || message.toLowerCase().includes("missing or insufficient permissions");
+      console.warn("[report] saveSolicitudEstadoForCliente failed", {
+        solicitudId: cliente?.id || null,
+        estadoActual: cliente?.estado || null,
+        estadoDestino: option?.value || nextValue || null,
+        uid: user?.uid || null,
+        rolDetectado: currentUserRole || "sin-rol",
+        permissionDenied: isPermissionDenied,
+        errorCode: error?.code || null,
+      });
+      alert(
+        isPermissionDenied
+          ? `Permiso denegado para editar el estado en Firestore (permission-denied). UID: ${user?.uid || "sin-uid"}. Rol: ${
+              currentUserRole || "sin-rol"
+            }. Verifique que haya iniciado sesión y que \`firestore.rules\` en el proyecto correcto.`
+          : "Hubo un error actualizando el estado de la solicitud. Por favor volve a intentarlo."
+      );
+      cancelEditSolicitudEstado();
+    } finally {
+      setSavingSolicitudEstadoId(null);
     }
   };
 
@@ -1086,14 +1250,19 @@ export default function Admin() {
 
     if (estadoFiltro !== "todos") {
       filtered = filtered.filter((cliente) => {
-        const normalizedEstado = cliente._estadoNormalized || normalizeText(cliente.estado);
-        if (estadoFiltro === "aceptada") {
-          return normalizedEstado === "aceptada";
+        const rawNormalizedEstado = cliente._estadoNormalized || normalizeText(cliente.estado);
+        const normalizedEstado =
+          cliente._solicitudEstadoNormalized ||
+          (rawNormalizedEstado === SOLICITUD_ESTADOS.PREAPROBADA || rawNormalizedEstado === SOLICITUD_ESTADOS.RECHAZADA
+            ? rawNormalizedEstado
+            : SOLICITUD_ESTADOS.PENDIENTE);
+        if (estadoFiltro === SOLICITUD_ESTADOS.PREAPROBADA) {
+          return normalizedEstado === SOLICITUD_ESTADOS.PREAPROBADA;
         }
-        if (estadoFiltro === "rechazada") {
-          return normalizedEstado === "rechazada";
+        if (estadoFiltro === SOLICITUD_ESTADOS.RECHAZADA) {
+          return normalizedEstado === SOLICITUD_ESTADOS.RECHAZADA;
         }
-        return normalizedEstado === "pendiente";
+        return normalizedEstado === SOLICITUD_ESTADOS.PENDIENTE;
       });
     }
 
@@ -1276,9 +1445,9 @@ export default function Admin() {
 
   const estadoOptions = [
     { value: "todos", label: "Todos los estados" },
-    { value: "aceptada", label: "Solicitudes aceptadas" },
-    { value: "rechazada", label: "Solicitudes rechazadas" },
-    { value: "pendiente", label: "Solicitudes pendientes" },
+    { value: SOLICITUD_ESTADOS.PREAPROBADA, label: "Solicitudes preaprobadas" },
+    { value: SOLICITUD_ESTADOS.RECHAZADA, label: "Solicitudes rechazadas" },
+    { value: SOLICITUD_ESTADOS.PENDIENTE, label: "Solicitudes pendientes" },
   ];
 
   const columnOptions = useMemo(() => {
@@ -1348,7 +1517,7 @@ export default function Admin() {
         const descripcionBase =
           cliente.resultadoEvaluacionDescripcion ||
           cliente.motivoRechazo ||
-          (normalizeText(cliente.estado) === "aceptada"
+          (normalizeText(cliente.estado) === SOLICITUD_ESTADOS.PREAPROBADA
             ? "Procesamiento satisfactorio"
             : "Motivo no informado");
         label = descripcionBase || "Motivo no informado";
@@ -1494,16 +1663,16 @@ export default function Admin() {
         <div className="report-actions-bar">
           <button
             type="button"
-            className="btn__bulk-delete"
-            disabled={selectedCount === 0 || isBulkDeleting || isLoadingData}
-            onClick={() => deleteSelected(Array.from(selectedIds))}
+            className="btn__bulk-block"
+            disabled={selectedCount === 0 || isBlockingRequests || isLoadingData}
+            onClick={() => blockSolicitudes(Array.from(selectedIds))}
           >
-            Eliminar seleccionados ({selectedCount})
+            Bloquear seleccionados ({selectedCount})
           </button>
           <button
             type="button"
             className="btn__bulk-clear"
-            disabled={selectedCount === 0 || isBulkDeleting || isLoadingData}
+            disabled={selectedCount === 0 || isBlockingRequests || isLoadingData}
             onClick={clearSelection}
           >
             Limpiar selección
@@ -1562,34 +1731,16 @@ export default function Admin() {
             La base de datos se está actualizando; los datos pueden cambiar mientras se completa la carga.
           </div>
         )}
-        <div className="table__container">
-          <div
-            className="table__page-size-control"
-            style={{
-              marginBottom: "1rem",
-              alignSelf: "flex-start",
-              display: "flex",
-              flexDirection: "column",
-              gap: "0.25rem",
-            }}
-          >
-            <label className="table__page-size-label" htmlFor="page-size-select">
-              Elementos por página
-            </label>
-            <select
-              id="page-size-select"
-              className="table__page-size-select"
-              value={String(pageSize)}
-              onChange={handlePageSizeChange}
-            >
-              {[10, 20, 50, 100, 200].map((size) => (
-                <option key={size} value={size}>
-                  {size}
-                </option>
-              ))}
-            </select>
+        {loadError && (
+          <div className="background-loading-hint" style={{ marginTop: "0.75rem" }}>
+            Error cargando solicitudes ({loadError.code || "sin-código"}): {loadError.message}. Proyecto:{" "}
+            {firebaseConfig?.projectId || "sin-projectId"}. UID: {user?.uid || "sin-uid"}. Rol:{" "}
+            {currentUserRole || "sin-rol"}.
           </div>
+        )}
+        <div className="table__container">
           <h6>Clickea en cada encabezado para ordenarlo por ese valor</h6>
+          <div className="table__layout">
           <div className="table__scroll">
             <table>
             <thead>
@@ -1600,7 +1751,7 @@ export default function Admin() {
                     type="checkbox"
                     aria-label="Seleccionar todos en la página"
                     checked={isAllSelectedOnPage}
-                    disabled={!pageIds.length || isBulkDeleting || isLoadingData}
+                    disabled={!pageIds.length || isBlockingRequests || isLoadingData}
                     onChange={(event) => {
                       event.stopPropagation();
                       toggleSelectAllOnPage();
@@ -1741,7 +1892,7 @@ export default function Admin() {
                 </th>
                 <th>
                   <div className="table__header-cell">
-                    <span>Solicitud aceptada</span>
+                    <span>Solicitud</span>
                     <select
                       className="table__header-filter"
                       value={estadoFiltro}
@@ -1754,22 +1905,6 @@ export default function Admin() {
                         </option>
                       ))}
                     </select>
-                  </div>
-                </th>
-                <th
-                  title={BCRA_TOOLTIP_DEUDA_ACTUAL_VERIFICADA}
-                  className="report__col-bcra-deuda-actual-verificada"
-                >
-                  <div className="table__header-cell">
-                    <span>Deuda Actual Verificada</span>
-                  </div>
-                </th>
-                <th
-                  title={BCRA_TOOLTIP_DEUDA_HISTORICA_VERIFICADA}
-                  className="report__col-bcra-deuda-historica-verificada"
-                >
-                  <div className="table__header-cell">
-                    <span>Deuda Histórica Verificada</span>
                   </div>
                 </th>
                 <th>
@@ -1800,7 +1935,7 @@ export default function Admin() {
                 const resultadoDescripcion = cliente._resolvedMotivo || "Motivo no informado";
                 const rowId = cliente.id || null;
                 const mostrarDetalle =
-                  estadoNormalizado === "rechazada" &&
+                  estadoNormalizado === SOLICITUD_ESTADOS.RECHAZADA &&
                   cliente.motivoRechazo &&
                   cliente.motivoRechazo !== resultadoDescripcion &&
                   !cliente._suppressMotivoDetalle;
@@ -1812,12 +1947,22 @@ export default function Admin() {
                 const telefonoVisible = cliente.telefono || "-";
                 const emailVisible = cliente.email || "-";
                 const tipoPrestamoVisible = cliente._tipoPrestamoLabel || "No especificado";
-                const estadoVisible =
-                  estadoNormalizado === "aceptada"
-                    ? "Si"
-                    : estadoNormalizado === "rechazada"
-                    ? "No"
-                    : "Pendiente";
+                const rawEstadoNormalizado = cliente._estadoNormalized || normalizeText(cliente.estado);
+                const hasBcraDebtVerified = Boolean(
+                  cliente.bcraDeudaActualVerificada || cliente.bcraDeudaHistoricaVerificada
+                );
+                const solicitudEstadoNormalizado =
+                  cliente._solicitudEstadoNormalized ||
+                  (rawEstadoNormalizado === SOLICITUD_ESTADOS.PREAPROBADA ||
+                  rawEstadoNormalizado === SOLICITUD_ESTADOS.RECHAZADA
+                    ? rawEstadoNormalizado
+                    : SOLICITUD_ESTADOS.PENDIENTE);
+                const pendienteConDeudaVerificada = Boolean(
+                  solicitudEstadoNormalizado === SOLICITUD_ESTADOS.PENDIENTE &&
+                    (cliente._solicitudPendienteConDeudaVerificada || hasBcraDebtVerified)
+                );
+                const solicitudEstadoVisible = formatSolicitudEstadoLabel(solicitudEstadoNormalizado);
+                const canEditSolicitudEstado = Boolean(user?.uid);
                 return (
                   <tr key={cliente.id || index}>
                     <td>
@@ -1825,7 +1970,7 @@ export default function Admin() {
                         type="checkbox"
                         aria-label={`Seleccionar registro ${cliente.cuil || rowId || index}`}
                         checked={rowId ? selectedIds.has(rowId) : false}
-                        disabled={!rowId || isBulkDeleting || isLoadingData}
+                        disabled={!rowId || Boolean(cliente.blockedContactId) || isBlockingRequests || isLoadingData}
                         onChange={(event) => {
                           event.stopPropagation();
                           toggleRowSelected(rowId);
@@ -1841,18 +1986,41 @@ export default function Admin() {
                     <td>{emailVisible}</td>
                     <td>{tipoPrestamoVisible}</td>
                     <td>{fechaFormateada}</td>
-                    <td>{estadoVisible}</td>
                     <td
-                      title={BCRA_TOOLTIP_DEUDA_ACTUAL_VERIFICADA}
-                      className="report__col-bcra-deuda-actual-verificada"
+                      onClick={() => beginEditSolicitudEstado(cliente)}
+                      title={pendienteConDeudaVerificada ? "Pendiente (deuda verificada)" : undefined}
+                      style={{
+                        cursor:
+                          !canEditSolicitudEstado || savingSolicitudEstadoId || isLoadingData
+                            ? "default"
+                            : "pointer",
+                      }}
                     >
-                      {cliente.bcraDeudaActualVerificada ? "Sí" : "No"}
-                    </td>
-                    <td
-                      title={BCRA_TOOLTIP_DEUDA_HISTORICA_VERIFICADA}
-                      className="report__col-bcra-deuda-historica-verificada"
-                    >
-                      {cliente.bcraDeudaHistoricaVerificada ? "Sí" : "No"}
+                      {editingSolicitudEstadoId === cliente.id ? (
+                        <select
+                          className="table__header-filter"
+                          value={editingSolicitudEstadoValue}
+                          disabled={
+                            savingSolicitudEstadoId === cliente.id ||
+                            isLoadingData
+                          }
+                          onChange={(event) => {
+                            const value = event.target.value;
+                            setEditingSolicitudEstadoValue(value);
+                            saveSolicitudEstadoForCliente(cliente, value);
+                          }}
+                          onBlur={cancelEditSolicitudEstado}
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          {SOLICITUD_ESTADO_EDIT_OPTIONS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span>{pendienteConDeudaVerificada ? "Pendiente (deuda verificada)" : solicitudEstadoVisible}</span>
+                      )}
                     </td>
                     <td
                       onClick={() => beginEditMotivo(cliente)}
@@ -1890,8 +2058,12 @@ export default function Admin() {
                       )}
                     </td>
                     <td>
-                      <button onClick={() => handleDelete(cliente.id)}>
-                        Eliminar
+                      <button
+                        type="button"
+                        onClick={() => blockSolicitudes([cliente.id])}
+                        disabled={Boolean(cliente.blockedContactId) || isBlockingRequests || isLoadingData}
+                      >
+                        {cliente.blockedContactId ? "Bloqueada" : "Bloquear"}
                       </button>
                     </td>
                   </tr>
@@ -1906,6 +2078,24 @@ export default function Admin() {
             </tbody>
             </table>
           </div>
+          <div className="table__page-size-control">
+            <label className="table__page-size-label" htmlFor="page-size-select">
+              Elementos por página
+            </label>
+            <select
+              id="page-size-select"
+              className="table__page-size-select"
+              value={String(pageSize)}
+              onChange={handlePageSizeChange}
+            >
+              {[10, 20, 50, 100, 200].map((size) => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
           <div className="pagination-container">
             <button
               disabled={page === 0}

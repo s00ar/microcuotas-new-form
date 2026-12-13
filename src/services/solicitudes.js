@@ -1,9 +1,11 @@
-﻿import { addDoc, collection, getDocs, query, serverTimestamp, where } from "firebase/firestore";
+import { collection, getDocs, query, where } from "firebase/firestore";
 import { signInAnonymously } from "firebase/auth";
-import { auth, db } from "../firebase";
+import { httpsCallable } from "firebase/functions";
+import { auth, db, functions } from "../firebase";
+import { SOLICITUD_ESTADOS, SOLICITUD_TIPO } from "../config/solicitud";
 
 export const RESULTADOS_EVALUACION = Object.freeze({
-  MENOR_21: { codigo: 1, descripcion: "Rechazo por menor de 30 años." },
+  MENOR_21: { codigo: 1, descripcion: "Rechazo por edad fuera del rango permitido (30 a 70 años)." },
   DEMASIADOS_ACTIVOS: { codigo: 2, descripcion: "Rechazo por más de 5 productos activos." },
   MORA_ACTIVA: { codigo: 3, descripcion: "Rechazo por situación 2 de los activos." },
   HISTORIAL_SUPERIOR_DOS: {
@@ -31,38 +33,12 @@ export const mapReasonToResultado = (motivoCodigo) => {
   return RESULTADO_POR_MOTIVO[motivoCodigo] || null;
 };
 
-const normalizeText = (value) =>
-  String(value ?? "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
-
-const isAgeRejection = ({
-  motivoRechazoCodigo,
-  resultadoEvaluacionCodigo,
-  resultadoEvaluacionDescripcion,
-  motivoRechazo,
-}) => {
-  const normalizedCodigo = normalizeText(motivoRechazoCodigo);
-  const normalizedResultadoCodigo = normalizeText(resultadoEvaluacionCodigo);
-  if (normalizedCodigo === "menor_21" || normalizedCodigo === "1") {
-    return true;
-  }
-  if (normalizedResultadoCodigo === "1") {
-    return true;
-  }
-  const normalizedDescripcion = normalizeText(
-    resultadoEvaluacionDescripcion || motivoRechazo || ""
-  );
-  return normalizedDescripcion.includes("menor de 30");
-};
-
 const clientesCollection = collection(db, "clientes");
+const REPEATABLE_TEST_CUIL = "20303948091";
 
 const STRICT_UNIQUE_FIELDS = [
-  { name: "telefono", ignoreEstados: ["rechazada"], allowSameCuil: true },
-  { name: "email", ignoreEstados: ["rechazada"], allowSameCuil: true },
+  { name: "telefono", ignoreEstados: [SOLICITUD_ESTADOS.RECHAZADA], allowSameCuil: true },
+  { name: "email", ignoreEstados: [SOLICITUD_ESTADOS.RECHAZADA], allowSameCuil: true },
   { name: "cuil", ignoreEstados: [], allowSameCuil: false },
 ];
 const FIELDS_TO_NORMALIZE = ["cuil", "telefono", "email"];
@@ -364,74 +340,14 @@ export const getFieldUsageDetails = async (field, value, options = {}) => {
   };
 };
 
-export const validateTarjetaContact = async (
-  { telefono, email, nombreCompleto, cuil },
-  windowDays = 30
-) => {
-  const referenceName = normalizeNameValue(nombreCompleto);
-  const normalizedCuil = normalizeFieldValue("cuil", cuil);
-  const telefonoInfo = await getFieldUsageDetails("telefono", telefono, {
-    windowDays,
-    referenceName,
-  });
-  const emailInfo = await getFieldUsageDetails("email", email, { windowDays, referenceName });
-
-  const conflicts = [];
-  const recent = [];
-  const duplicates = [];
-
-  if (telefonoInfo.hasNameConflict) {
-    conflicts.push("telefono");
-  }
-  if (emailInfo.hasNameConflict) {
-    conflicts.push("email");
-  }
-  if (telefonoInfo.isRecent) {
-    recent.push("telefono");
-  }
-  if (emailInfo.isRecent) {
-    recent.push("email");
-  }
-
-  const [telefonoUnico, emailUnico] = await Promise.all([
-    isFieldUnique("telefono", telefono, { ignoreEstados: [] }),
-    isFieldUnique("email", email, { ignoreEstados: [] }),
-  ]);
-
-  const [cuilUnico, cuilRegistrable] = normalizedCuil
-    ? await Promise.all([
-        isFieldUnique("cuil", normalizedCuil, { ignoreEstados: [] }),
-        isCuilRegistrable(normalizedCuil, windowDays),
-      ])
-    : [true, true];
-
-  if (!telefonoUnico) {
-    duplicates.push("telefono");
-  }
-  if (!emailUnico) {
-    duplicates.push("email");
-  }
-  if (!cuilUnico) {
-    duplicates.push("cuil");
-  }
-  if (!cuilRegistrable) {
-    recent.push("cuil");
-  }
-
-  return {
-    ok: conflicts.length === 0 && recent.length === 0 && duplicates.length === 0,
-    conflictos: conflicts,
-    recientes: recent,
-    duplicados: duplicates,
-    telefonoInfo,
-    emailInfo,
-  };
-};
-
 const ensureUniqueFields = async (payload, windowDays = 30) => {
+  const allowDuplicateCuil = normalizeFieldValue("cuil", payload?.cuil) === REPEATABLE_TEST_CUIL;
   const duplicated = [];
   for (const fieldRules of STRICT_UNIQUE_FIELDS) {
     const { name, ignoreEstados = [], allowSameCuil = false } = fieldRules;
+    if (allowDuplicateCuil && name === "cuil") {
+      continue;
+    }
     if (!(name in payload)) {
       continue;
     }
@@ -454,7 +370,7 @@ const ensureUniqueFields = async (payload, windowDays = 30) => {
     throw error;
   }
 
-  if (payload?.cuil) {
+  if (payload?.cuil && !allowDuplicateCuil) {
     const { canRegister } = await getCuilRecency(payload.cuil, windowDays);
     if (!canRegister) {
       const error = new Error("duplicate_fields");
@@ -476,19 +392,45 @@ const sanitizePayload = (payload) => {
   return sanitized;
 };
 
-const saveSolicitud = async (payload, options = {}) => {
-  const { skipUniqueValidation = false, windowDays = 30 } = options;
+const saveSolicitud = async (payload) => {
   const sanitizedPayload = sanitizePayload(payload);
-  if (!skipUniqueValidation) {
-    await ensureUniqueFields(sanitizedPayload, windowDays);
+  await ensureFirestoreAuth();
+  try {
+    const submit = httpsCallable(functions, "submitSolicitud");
+    const response = await submit(sanitizedPayload);
+    const applicationId = response?.data?.applicationId;
+    if (!applicationId) throw new Error("missing_application_id");
+    return { id: applicationId };
+  } catch (error) {
+    const reason = error?.details?.reason || error?.customData?.details?.reason;
+    if (reason === "blocked_contact") {
+      const blocked = new Error("blocked_contact");
+      blocked.code = "blocked_contact";
+      throw blocked;
+    }
+    if (reason === "recent_cuil") {
+      const duplicated = new Error("duplicate_fields");
+      duplicated.code = "duplicate_fields";
+      duplicated.fields = ["cuil"];
+      throw duplicated;
+    }
+    if (reason === "age_out_of_range") {
+      const ageError = new Error("age_out_of_range");
+      ageError.code = "age_out_of_range";
+      throw ageError;
+    }
+    if (reason === "ownership_not_confirmed") {
+      const ownershipError = new Error("ownership_not_confirmed");
+      ownershipError.code = "ownership_not_confirmed";
+      throw ownershipError;
+    }
+    if (reason === "invalid_contact_data") {
+      const contactError = new Error("invalid_contact_data");
+      contactError.code = "invalid_contact_data";
+      throw contactError;
+    }
+    throw error;
   }
-  const docRef = await runWithAuthRetry(() =>
-    addDoc(clientesCollection, {
-      ...sanitizedPayload,
-      timestamp: serverTimestamp(),
-    })
-  );
-  return docRef;
 };
 
 export const saveRechazo = async ({
@@ -509,27 +451,17 @@ export const saveRechazo = async ({
 
   const resultadoCodigo = resultado?.codigo ?? resultadoEvaluacionCodigo ?? null;
   const resultadoDescripcion = resultado?.descripcion ?? resultadoEvaluacionDescripcion ?? null;
-  if (
-    isAgeRejection({
-      motivoRechazoCodigo: resolvedMotivoCodigo,
-      resultadoEvaluacionCodigo: resultadoCodigo,
-      resultadoEvaluacionDescripcion: resultadoDescripcion,
-      motivoRechazo,
-    })
-  ) {
-    return null;
-  }
-
   return saveSolicitud(
     {
-      estado: "rechazada",
+      estado: SOLICITUD_ESTADOS.RECHAZADA,
+      tipoPrestamo: SOLICITUD_TIPO.PERSONAL,
       motivoRechazo: motivoRechazo || "Motivo no informado",
       motivoRechazoCodigo: resolvedMotivoCodigo,
       resultadoEvaluacionCodigo: resultadoCodigo,
       resultadoEvaluacionDescripcion: resultadoDescripcion,
       ...rest,
     },
-    { skipUniqueValidation: false }
+    { skipUniqueValidation: true }
   );
 };
 
@@ -542,7 +474,8 @@ export const savePendiente = async ({
   ...payload
 }) => {
   const resolvedPayload = {
-    estado: "pendiente",
+    estado: SOLICITUD_ESTADOS.PENDIENTE,
+    tipoPrestamo: SOLICITUD_TIPO.PERSONAL,
     bcraDeudaActualVerificada: Boolean(bcraDeudaActualVerificada),
     bcraDeudaHistoricaVerificada: Boolean(bcraDeudaHistoricaVerificada),
     bcraNoVerificado: Boolean(bcraNoVerificado),
@@ -565,10 +498,10 @@ export const saveAceptada = async ({
           descripcion: resultadoEvaluacionDescripcion,
         }
       : RESULTADOS_EVALUACION.APROBADO;
-  const tipoPrestamo = payload.tipoPrestamo || "personal";
+  const tipoPrestamo = SOLICITUD_TIPO.PERSONAL;
 
-  return saveSolicitud({
-    estado: "aceptada",
+  const docRef = await saveSolicitud({
+    estado: SOLICITUD_ESTADOS.PREAPROBADA,
     motivoRechazo: null,
     motivoRechazoCodigo: null,
     resultadoEvaluacionCodigo: resultado.codigo,
@@ -576,6 +509,8 @@ export const saveAceptada = async ({
     tipoPrestamo,
     ...payload,
   });
+
+  return docRef.id;
 };
 
 export default saveSolicitud;
