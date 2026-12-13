@@ -1,0 +1,103 @@
+# Reconciliación y respaldos de datos — 2026-12-13
+
+## Alcance
+
+Se compararon Firestore y Authentication de producción con las dos bases históricas. Los valores de CUIL, nombre, teléfono, correo, UID y rutas de documentos se procesaron en memoria mediante hashes; el informe conserva únicamente conteos, fechas y categorías agregadas. No se escribieron datos históricos en producción.
+
+El proyecto productivo autorizado es `microcuotas-dev`. Los otros dos IDs que aparecen aquí se mencionan exclusivamente para documentar las fuentes históricas respaldadas; no son destinos operativos.
+
+## Firestore
+
+| Base | Documentos | Colecciones raíz | Periodo de `clientes.timestamp` | Exclusivos / compartidos |
+|---|---:|---:|---|---|
+| Producción `microcuotas-dev` | 104.352 | 9 | 2026-01-22 a 2026-12-13 UTC | — |
+| Histórica `formulario-reactjs-f7217` | 29.285 | 9 | 2024-01-11 a 2025-12-29 UTC | 29.181 exclusivos; 104 compartidos, todos más recientes en producción |
+| Histórica `microcuotas-e86ba` | 46 | 2 | 2025-11-13 a 2025-11-14 UTC | 45 exclusivos; una ruta compartida, más reciente en producción |
+
+El conteo actual de producción, después de retirar índices de un bloqueo sintético, es:
+
+| Colección | Documentos |
+|---|---:|
+| `antifraudEvents` | 156 |
+| `bcraCache` | 13.346 |
+| `bcraProxyLogs` | 73.376 |
+| `blockedContacts` | 154 |
+| `blockedIdentifiers` | 347 |
+| `clientes` | 8.895 |
+| `config` | 1 |
+| `identityClaims` | 8.066 |
+| `users` | 11 |
+
+### `formulario-reactjs-f7217`
+
+Los 29.181 documentos exclusivos se distribuyen así:
+
+| Colección | Exclusivos | Observación |
+|---|---:|---|
+| `clientes` | 14.218 | Creados entre 2024-01-11 y 2025-12-29 UTC |
+| `_unique_cuil` | 6.503 | Índice histórico con propietario; el esquema vigente usa `identityClaims` |
+| `_unique_phones` | 6.752 | Índice histórico con propietario; no se copió a producción |
+| `bcraProxyLogs` | 1.423 | Fechas 2026-03-24 a 2026-03-25 UTC |
+| `bcraCache` | 280 | Fechas 2026-03-18 a 2026-03-25 UTC; 103 rutas compartidas más antiguas que producción |
+| `users` | 3 | Los tres perfiles históricos tienen rol `admin`; sus UIDs no aparecen en producción |
+| `contacts` | 1 | Documento sin campos |
+| `solicitudes` | 1 | El documento se creó en 2025-08-21 UTC; un campo de fecha indica 2020 y no se tomó como fecha fiable |
+
+En `clientes`, 14.216 documentos no tienen un estado reconocible y 14.214 no tienen origen normalizado. 7.148 tienen campo `owner`. No hay marcadores explícitos de eliminación ni de prueba en los documentos exclusivos. Por eso no se puede inferir si cada solicitud fue eliminada intencionalmente, nunca migrada, histórica o de prueba.
+
+La comparación de identificadores encontró 1.248 documentos exclusivos con CUIL coincidente con producción, 23 con correo, 400 con teléfono y 122 con nombre normalizado; 1.385 coinciden en al menos un identificador. Entre los documentos históricos, 123 casos de teléfono y 6 de correo están asociados a CUIL distintos del registro coincidente en producción. También hay 816 grupos con la misma firma normalizada de identidad dentro de la base histórica; ninguno coincide en todos esos campos con una solicitud actual de producción. Son candidatos para revisión, no evidencia suficiente para fusionar o borrar solicitudes.
+
+Los tres documentos históricos de `users` contienen un campo string `password` que no coincide con los formatos bcrypt o PBKDF2 habituales. No se copiaron ni migraron. No se incluyen valores en este informe.
+
+### `microcuotas-e86ba`
+
+Los 42 documentos de `clientes` son exclusivos: 41 tienen estado categorizado como rechazado y uno como aprobado. Todos tienen un origen cuyo valor no pertenece a una categoría normalizada. No hay marcadores explícitos de eliminación o prueba. Cuatro CUIL y dos nombres coinciden con registros actuales; no hay firma completa de identidad coincidente. Los 3 perfiles `users` exclusivos se mantuvieron fuera de producción.
+
+## Authentication y roles
+
+| Base | Cuentas exportadas | UIDs compartidos con producción | Correos iguales con UID diferente |
+|---|---:|---:|---:|
+| Producción `microcuotas-dev` | 11.388 | — | — |
+| `formulario-reactjs-f7217` | 27.227 | 0 | 4 |
+| `microcuotas-e86ba` | 4 | 0 | 4 |
+
+No se fusionaron cuentas ni se trasladaron roles. En producción hay 8 perfiles `admin`, 2 `user` y 1 `report`. Las colisiones de correo requieren revisión de identidad antes de una eventual migración.
+
+Los exports de Authentication incluyen password hash y salt para 899 cuentas históricas de `formulario-reactjs-f7217`, las 4 de `microcuotas-e86ba` y 5 cuentas de producción. Los archivos se guardaron en buckets privados con Public Access Prevention; los valores no se copiaron a código, logs ni documentación.
+
+## Recursos y copias verificadas
+
+### Producción
+
+- Export nativo de Firestore en `gs://microcuotas-dev-591172272146-prod-backups/firestore/2026-12-13/microcuotas-dev-predeploy-0238Z/`: operación `SUCCESSFUL`, 104.352 documentos, 834 shards y 2 objetos de metadatos, 836 objetos en total y 366.261.031 bytes. El manifiesto está junto al prefijo.
+- Point-in-time recovery está deshabilitado. Firebase rechazó la petición con `snapshot-time`; la exportación se hizo sin un timestamp de lectura explícito, por lo que este respaldo no garantiza una instantánea histórica fija.
+- Authentication: `gs://microcuotas-dev-591172272146-prod-backups/auth/2026-12-13/predeploy/microcuotas-dev-users.json`, SHA-256 `d0ac8807f9f7f543b782f01ac744f262ed0da52e6943e67a635906147875d2c0`; 11.388 cuentas. Copia descargada de nuevo y hash coincidente.
+- Reglas actuales: copia local y en el bucket de respaldos; SHA-256 `2ff0fc9b0e501bd71e8b3f90958068b89c382b695ee833be5f75350bd1e67a7c`.
+- Hosting: snapshot público del 2026-12-13, ZIP SHA-256 `56d853648aa519d82548dfe8f0cb901058fd3b986d398afb5e51dbc3940d06f7`.
+- Build 4.3.0 del commit `313d2b59c8c592ad19e94156ad5ab974f805ee50`: ZIP SHA-256 `1b5f8c2e955d44896a15ec5cda36286c0eedea6dbb3f4d576e3198a1d407155c`. El bundle JavaScript local es `main.879eab47.js` (SHA-256 `96cf5edd63c5de7f63a6aec11cd098469119f02d44b7460d3088e640a9f40c84`); CSS `main.a24bec25.css` (SHA-256 `b25203c555b19d268704bc3ee136138ae1b33a3162f869caa62e3758a55b0603`). Todavía no coincide con Hostinger.
+
+### Bases históricas
+
+- `formulario-reactjs-f7217` Firestore: `gs://microcuotas-dev-591172272146-prod-backups/legacy-snapshots/2026-12-13/formulario-reactjs-f7217/firestore/formulario-reactjs-f7217-firestore.ndjson.gz`; 29.285 documentos, SHA-256 `5632d0514b83b7b4573223fc858b1a46a6ddfc4bbd5e5bd8cd338bf80f9cb00e`.
+- `microcuotas-e86ba` Firestore: `gs://microcuotas-dev-591172272146-prod-backups/legacy-snapshots/2026-12-13/microcuotas-e86ba/firestore/microcuotas-e86ba-firestore.ndjson.gz`; 46 documentos, SHA-256 `87b84eb9f9bdb433fadbef9aa498f740f8b97a692260bb1c190f26aafb27631e`.
+- Authentication de ambas fuentes está en prefijos `legacy-snapshots/2026-12-13/<project>/auth/`; sus manifiestos contienen conteos y hashes, no datos personales.
+- Firebase Storage de `formulario-reactjs-f7217`: 81 objetos / 147.892.133 bytes en `gs://microcuotas-dev-591172272146-formulario-backups/storage/2026-12-13/formulario-reactjs-f7217.appspot.com/`. El `rsync --checksums-only --dry-run` no encontró diferencias. El bucket tiene Public Access Prevention y acceso uniforme. Los buckets de Storage revisados para `microcuotas-e86ba` estaban vacíos.
+- La fuente desplegada `bcraProxy` de `formulario-reactjs-f7217` usa Node.js 20. Se encontraron y copiaron a respaldo privado sus dos ZIP de código fuente disponibles (versiones 11 y 12, 24.141 bytes combinados); sus tamaños, MD5 y CRC32C coinciden entre origen y copia. No se encontró un paquete de octubre que pruebe ser el código exacto de la última actualización de la función.
+- Cloud Run no se pudo inventariar: la API está deshabilitada en ambos proyectos antiguos. No se habilitó.
+
+Los buckets usados para respaldos tienen Public Access Prevention `enforced`, acceso uniforme y retención de borrado suave de 30 días.
+
+## Ensayo de restauración y decisión de migración
+
+Se restauraron las dos copias Firestore históricas en el emulador local aislado `demo-microcuotas-restore`, con reglas de cliente que niegan lecturas y escrituras. No hubo escrituras en Firebase Cloud:
+
+- `microcuotas-e86ba`: 46/46 documentos recuperados y contenido exacto coincidente.
+- `formulario-reactjs-f7217`: 29.285/29.285 documentos recuperados y contenido exacto coincidente en las nueve colecciones.
+
+El emulador se detuvo al terminar. No se restauraron en una cuenta temporal los exports de Authentication, Storage ni el export nativo de producción.
+
+No se migró ningún documento histórico ni usuario a producción. La ausencia de una ruta no demuestra que una solicitud deba reactivarse; los registros coincidentes, repetidos o ambiguos quedan para revisión manual. Los proyectos históricos no se eliminaron.
+
+## QA sintético y cambios de producción
+
+La revisión de producción encontró un bloqueo automático generado por QA, con correo de dominio reservado de prueba, sin identificadores compartidos y con un evento de auditoría. Se revocó a través de `manageBlockedContact`: sus 7 índices exclusivos se retiraron, el registro quedó inactivo y el evento se conservó. No quedan bloqueos activos de las marcas de QA conocidas.
