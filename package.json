@@ -1,6 +1,6 @@
 {
   "name": "v0.2",
-  "version": "4.3.4",
+  "version": "4.3.5",
   "private": true,
   "dependencies": {
     "@testing-library/jest-dom": "^5.16.5",
@@ -52,10 +52,10 @@
   },
   "devDependencies": {
     "@babel/plugin-proposal-private-property-in-object": "^7.21.11",
-    "browserslist": "^4.22.2",
-    "svg-react-loader": "^0.4.2"
+    "browserslist": "^4.22.2"
   },
   "overrides": {
-    "@grpc/grpc-js": "1.14.7"
+    "@grpc/grpc-js": "1.14.7",
+    "websocket-driver": "0.8.3"
   }
 }
