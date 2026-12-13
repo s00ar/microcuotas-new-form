@@ -16,15 +16,22 @@ if (!Number.isFinite(windowMinutes) || windowMinutes <= 0) {
   throw new Error("Invalid --window-minutes value");
 }
 
-const serviceAccountPath =
-  process.env.FIREBASE_SERVICE_ACCOUNT || "formulario-key.json";
+const serviceAccountPath = process.env.FIREBASE_SERVICE_ACCOUNT;
+if (!serviceAccountPath) {
+  throw new Error("Set FIREBASE_SERVICE_ACCOUNT explicitly for microcuotas-dev.");
+}
 const resolvedPath = path.resolve(serviceAccountPath);
 if (!fs.existsSync(resolvedPath)) {
   throw new Error(`Service account not found: ${resolvedPath}`);
 }
 
 const serviceAccount = JSON.parse(fs.readFileSync(resolvedPath, "utf8"));
+if (serviceAccount.project_id !== "microcuotas-dev" ||
+    !serviceAccount.client_email?.endsWith("@microcuotas-dev.iam.gserviceaccount.com")) {
+  throw new Error("Only a microcuotas-dev service account is allowed.");
+}
 admin.initializeApp({
+  projectId: "microcuotas-dev",
   credential: admin.credential.cert(serviceAccount),
 });
 
