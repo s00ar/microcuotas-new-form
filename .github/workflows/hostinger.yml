@@ -1,0 +1,68 @@
+name: Hostinger frontend
+on:
+  push:
+    branches: [release/hostinger, codex/hostinger-deploy]
+permissions:
+  contents: read
+concurrency:
+  group: hostinger-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CI: 'true'
+      REACT_APP_BCRA_PROXY_URL: https://us-central1-microcuotas-dev.cloudfunctions.net/bcraProxy
+      REACT_APP_FIREBASE_PROJECT_ID: microcuotas-dev
+      REACT_APP_FIREBASE_FORCE_LONG_POLLING: 'false'
+      GENERATE_SOURCEMAP: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npm test -- --watchAll=false --runInBand --forceExit
+      - run: npm run build
+      - run: node scripts/hostinger/package.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend
+          path: dist-hostinger/
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    if: github.ref == 'refs/heads/release/hostinger' && github.repository == 's00ar/microcuotas-new-form'
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend
+          path: site
+      - name: Publish only the validated frontend
+        working-directory: site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -f release.json
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release/hostinger" --jq .object.sha)" = "$GITHUB_SHA"
+          git init -q -b hostinger-dist
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          gh auth setup-git
+          if git ls-remote --exit-code origin refs/heads/hostinger-dist; then
+            git fetch --depth=1 origin refs/heads/hostinger-dist
+            git reset --mixed FETCH_HEAD
+          fi
+          git add -A
+          git commit -m "Frontend $GITHUB_SHA"
+          git push origin HEAD:refs/heads/hostinger-dist
