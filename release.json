@@ -1,0 +1,69 @@
+{
+  "version": "4.3.3",
+  "gitHead": "2cc7d1d3949ca057ec1b2326ece770aa258fdacc",
+  "run": 49126318511,
+  "files": [
+    {
+      "path": "index.html",
+      "bytes": 1122,
+      "sha256": "ca129467b55c9b2f3f2f8b1a3b7f86f37effeee00fc822e8acd0fd8ebdb0f725"
+    },
+    {
+      "path": "asset-manifest.json",
+      "bytes": 439,
+      "sha256": "580495049e2eb658b4acff48008591f69576abec2a8730daef4af5d2f56b200e"
+    },
+    {
+      "path": "404.html",
+      "bytes": 1808,
+      "sha256": "b77b97fe780d35d18248abd1d2f42f444afbabe43f6abcd8fa8ebb3d47825eee"
+    },
+    {
+      "path": "robots.txt",
+      "bytes": 67,
+      "sha256": "90d24bc3bf698ac1e173739502298ccca72adf1f564fab05f484b8c48d1cadd2"
+    },
+    {
+      "path": "manifest.json",
+      "bytes": 539,
+      "sha256": "46605444af1dabfc2cf4abab300e0b6d5a6bcd1fea572ddf66f70fcffc42fa2a"
+    },
+    {
+      "path": "favicon.ico",
+      "bytes": 37827,
+      "sha256": "75ae66dc7eb347783d0d0578bdd9788b6981042b0fa35ac7e22594a6989f459a"
+    },
+    {
+      "path": "logo-blanco.png",
+      "bytes": 22171,
+      "sha256": "c37e8d6060eed07ac163014333805db7c4be13a45a6d9b62dc0a7342e02150a9"
+    },
+    {
+      "path": "static/css/main.e947f555.css",
+      "bytes": 24310,
+      "sha256": "051ad288e47b4e5d62a5482f738a50d1ca312ff1b596cc3ce81b2cd3581b1804"
+    },
+    {
+      "path": "static/js/main.f2fe804e.js",
+      "bytes": 1107239,
+      "sha256": "1ad45717e92e2b9926668b615e76fe0d788d95a3773c2569ec31957e2e582e25"
+    },
+    {
+      "path": "static/js/main.f2fe804e.js.LICENSE.txt",
+      "bytes": 10625,
+      "sha256": "f7c896ca766d3c8d1474a5c509021880f7b67eeebf645abf67559d8f36c9d455"
+    },
+    {
+      "path": "static/js/206.8debd931.chunk.js",
+      "bytes": 4461,
+      "sha256": "d51a8114259885ad79ea28b5b0135fb23ce2d776afdcce2d17c3e6354502a26f"
+    },
+    {
+      "path": "static/media/logo_textoblanco_fondotransp.e9244a52242ba6ff2a72.png",
+      "bytes": 38611,
+      "sha256": "17319633ba562ef08cea71737163039352c07f9e7d0271d3444b1e1ab82de05a"
+    }
+  ],
+  "firebaseProjectId": "microcuotas-dev",
+  "frontend": "https://app.microcuotas.com.ar"
+}
