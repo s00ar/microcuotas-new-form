@@ -12,18 +12,17 @@ const root = path.resolve(__dirname, "..");
 const targetId = "microcuotas-dev";
 const sourceId = "formulario-reactjs-f7217";
 const targetKeyPath = path.resolve(root, "dev-key.json");
-const sourceKeyPath = path.resolve(root, "formulario-key.json");
-const legacyArchivePath = process.argv[2];
+const archivePaths = process.argv.slice(2).filter(arg => arg !== "--root-only");
+const [legacyArchivePath, formularioArchivePath] = archivePaths;
 const rootOnly = process.argv.includes("--root-only");
 
-if (!legacyArchivePath) {
-  throw new Error("Pass the verified read-only Firestore archive for microcuotas-e86ba.");
+if (archivePaths.length !== 2 || !archivePaths.every(file => fs.statSync(file).isFile())) {
+  throw new Error("Pass two local Firestore archives (.ndjson.gz): e86ba followed by Formulario.");
 }
 
 const targetKey = JSON.parse(fs.readFileSync(targetKeyPath, "utf8"));
-const sourceKey = JSON.parse(fs.readFileSync(sourceKeyPath, "utf8"));
-if (targetKey.project_id !== targetId || sourceKey.project_id !== sourceId) {
-  throw new Error("Service-account project IDs do not match the fixed read-only comparison targets.");
+if (targetKey.project_id !== targetId || !targetKey.client_email?.endsWith("@microcuotas-dev.iam.gserviceaccount.com")) {
+  throw new Error("Only a microcuotas-dev service account is allowed.");
 }
 
 const mapLimit = async (items, limit, callback) => {
@@ -137,7 +136,7 @@ function compareInventory(target, source) {
   };
 }
 
-async function inventoryLegacyArchive(archivePath) {
+async function inventoryLegacyArchive(archivePath, expectedProject) {
   const documents = new Map();
   const countsByRootCollection = {};
   const input = fs.createReadStream(path.resolve(archivePath)).pipe(zlib.createGunzip());
@@ -145,10 +144,10 @@ async function inventoryLegacyArchive(archivePath) {
   for await (const line of lines) {
     if (!line) continue;
     const document = JSON.parse(line);
-    const marker = "/documents/";
-    const markerIndex = document.name.indexOf(marker);
-    if (markerIndex < 0) throw new Error("Archive contains an invalid Firestore document name.");
-    const documentPath = document.name.slice(markerIndex + marker.length);
+    const prefix = `projects/${expectedProject}/databases/(default)/documents/`;
+    if (!document.name?.startsWith(prefix)) throw new Error("Archive project mismatch.");
+    const documentPath = document.name.slice(prefix.length);
+    if (rootOnly && documentPath.split("/").length > 2) continue;
     const rootCollection = documentPath.split("/")[0];
     documents.set(documentPath, Date.parse(document.updateTime || "") || 0);
     countsByRootCollection[rootCollection] = (countsByRootCollection[rootCollection] || 0) + 1;
@@ -164,14 +163,11 @@ async function inventoryLegacyArchive(archivePath) {
 }
 
 (async () => {
+  const formularioSource = await inventoryLegacyArchive(formularioArchivePath, sourceId);
+  const legacySource = await inventoryLegacyArchive(legacyArchivePath, "microcuotas-e86ba");
   const targetApp = admin.initializeApp({ credential: admin.credential.cert(targetKey), projectId: targetId }, "readonly-target");
-  const sourceApp = admin.initializeApp({ credential: admin.credential.cert(sourceKey), projectId: sourceId }, "readonly-formulario-source");
   try {
-    const [target, formularioSource, legacySource] = await Promise.all([
-      inventoryFirestore(targetApp, !rootOnly),
-      inventoryFirestore(sourceApp, !rootOnly),
-      inventoryLegacyArchive(legacyArchivePath),
-    ]);
+    const target = await inventoryFirestore(targetApp, !rootOnly);
     console.log(JSON.stringify({
       mode: "read-only simulation; no Firestore writes",
       targetProjectId: targetId,
@@ -184,7 +180,7 @@ async function inventoryLegacyArchive(archivePath) {
       },
     }, null, 2));
   } finally {
-    await Promise.allSettled([targetApp.delete(), sourceApp.delete()]);
+    await targetApp.delete();
   }
 })().catch((error) => {
   console.error(error.message || "Read-only Firestore comparison failed.");
