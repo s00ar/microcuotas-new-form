@@ -68,7 +68,8 @@
     },
     "workbox-build": {
       "glob": "15.0.3"
-    }
+    },
+    "css-what": "8.1.0"
   },
   "engines": {
     "node": ">=22.15.0"
