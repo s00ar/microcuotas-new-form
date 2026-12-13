@@ -56,7 +56,7 @@ Se generaron copias privadas en buckets con Public Access Prevention aplicado. S
 | Firestore | 104.352 documentos / 9 colecciones raíz | 29.285 / 9 | 46 / 2 |
 | Authentication | 11.388 cuentas | 27.227 | 4 |
 | Firebase Storage de la app | Sin bucket de Storage de la app | 81 objetos respaldados | Buckets revisados: vacíos |
-| Realtime Database | Sin instancias | Sin instancias | Sin instancias |
+| Realtime Database | API deshabilitada en la comprobación directa | Una instancia activa vacía | Una instancia activa con siete valores raíz |
 
 - `formulario-reactjs-f7217`: hay 29.181 rutas Firestore exclusivas de origen. En las 104 rutas compartidas, producción tiene la versión más reciente; no hay documentos compartidos más nuevos en el origen.
 - `microcuotas-e86ba`: hay 45 rutas exclusivas de origen. El único documento compartido es más reciente en producción.
@@ -64,12 +64,12 @@ Se generaron copias privadas en buckets con Public Access Prevention aplicado. S
 - No se migraron registros históricos ni se copiaron usuarios o roles: la evidencia no permite distinguir datos faltantes de solicitudes eliminadas intencionalmente. En la primera revisión se procedió a revocar un bloqueo sintético de QA y retirar sus índices, conservando el evento de auditoría.
 - Los respaldos de Firestore/Auth/Storage y las copias del sitio/build se encuentran en buckets privados; rutas y SHA-256 están en [el informe de reconciliación](data-reconciliation-2026-12-13.md). Los exports Firestore de ambas fuentes históricas se restauraron con coincidencia exacta de contenido en el emulador aislado.
 - No se migraron datos históricos: la evidencia no permite distinguir con certeza las solicitudes nunca migradas de eliminaciones intencionales, registros de prueba o históricos. Las colisiones de identidad y candidatos a duplicado quedan para revisión manual.
-- Los proyectos antiguos no se eliminaron. La recuperación local no prueba el inicio de sesión ni la configuración de un proyecto independiente en la nube. Cloud Run tampoco se pudo inventariar porque su API está deshabilitada en los proyectos antiguos. Aún no corresponde solicitar una eliminación irreversible.
+- Los proyectos antiguos no se eliminaron. La recuperación local no prueba el inicio de sesión ni la configuración de un proyecto independiente en la nube. Cloud Asset Inventory no mostró servicios de Cloud Run en las fuentes antiguas. Consulte [la evaluación de baja por proyecto](data-reconciliation-2026-12-13.md#revisión-de-baja-del-13-de-diciembre-de-2026).
 
 ## Roles, seguridad y dependencias
 
 - La nueva auditoría de solo lectura distingue las cuentas habilitadas por ID de documento de los perfiles agrupados por UID. Los duplicados cotejados tienen el mismo rol que su perfil principal y no están vinculados a cuentas adicionales. Sin cambios de permisos. La política de limpieza de imágenes está activa y al revisar todavía no había imágenes con 24 horas de antigüedad.
 - Auditoría anterior a las pruebas de roles: 11 documentos `users`, con 8 perfiles `admin`, 2 `user` y 1 `report`; 7 UIDs distintos, 4 documentos con ID distinto al UID y ninguna colisión de rol entre documentos. El perfil `report` no se asoció a una cuenta Authentication vigente durante la prueba. No se normalizaron perfiles automáticamente.
 - La integración Clientify tiene código local, pero no está desplegada ni forma parte del flujo productivo activo observado. `CLIENTIFY_API_KEY` no está configurada en Secret Manager. Si el cliente confirma que la integración debe activarse, incorpore el secreto con `firebase functions:secrets:set CLIENTIFY_API_KEY --project microcuotas-dev` desde un terminal autenticado, configure los campos requeridos y agregue `syncSolicitudToClientify` al allowlist del wrapper. No registrar ni compartir el valor del secreto.
-- `.firebaserc` no conserva alias activos para proyectos antiguos. Las únicas referencias restantes a los IDs antiguos están en scripts de respaldo, comparación o simulación de solo lectura.
+- `.firebaserc` no conserva alias activos para proyectos antiguos. Los identificadores anteriores se mantienen para archivo, respaldo, comparación y comprobaciones que impiden publicarlos en el paquete.
 - El wrapper de despliegue fuerza `microcuotas-dev`. `submitSolicitud` y Firestore Rules requieren que el manifiesto del build coincida con los bundles publicados; Firebase Hosting queda bloqueado porque el frontend productivo reside en Hostinger.

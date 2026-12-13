@@ -82,8 +82,8 @@ Los exports de Authentication incluyen password hash y salt para 899 cuentas his
 - `microcuotas-e86ba` Firestore: `gs://microcuotas-dev-591172272146-prod-backups/legacy-snapshots/2026-12-13/microcuotas-e86ba/firestore/microcuotas-e86ba-firestore.ndjson.gz`; 46 documentos, SHA-256 `87b84eb9f9bdb433fadbef9aa498f740f8b97a692260bb1c190f26aafb27631e`.
 - Authentication de ambas fuentes está en prefijos `legacy-snapshots/2026-12-13/<project>/auth/`; sus manifiestos contienen conteos y hashes, no datos personales.
 - Firebase Storage de `formulario-reactjs-f7217`: 81 objetos / 147.892.133 bytes en `gs://microcuotas-dev-591172272146-formulario-backups/storage/2026-12-13/formulario-reactjs-f7217.appspot.com/`. El `rsync --checksums-only --dry-run` no encontró diferencias. El bucket tiene Public Access Prevention y acceso uniforme. Los buckets de Storage revisados para `microcuotas-e86ba` estaban vacíos.
-- La fuente desplegada `bcraProxy` de `formulario-reactjs-f7217` usa Node.js 20. Se encontraron y copiaron a respaldo privado sus dos ZIP de código fuente disponibles (versiones 11 y 12, 24.141 bytes combinados); sus tamaños, MD5 y CRC32C coinciden entre origen y copia. No se encontró un paquete de octubre que pruebe ser el código exacto de la última actualización de la función.
-- Cloud Run no se pudo inventariar: la API está deshabilitada en ambos proyectos antiguos. No se habilitó.
+- La fuente desplegada `bcraProxy` de `formulario-reactjs-f7217` usa Node.js 20. Se encontraron y copiaron a respaldo privado sus dos ZIP de código fuente disponibles (versiones 11 y 12, 24.141 bytes combinados); sus tamaños, MD5 y CRC32C coinciden entre origen y copia. Después se descargó la fuente activa directamente mediante generateDownloadUrl y se verificó la copia privada.
+- La API directa de Cloud Run está deshabilitada. La búsqueda de recursos de Cloud Asset Inventory no devolvió servicios ni trabajos de Cloud Run en los proyectos antiguos.
 
 Los buckets usados para respaldos tienen Public Access Prevention `enforced`, acceso uniforme y retención de borrado suave de 30 días.
 
@@ -133,3 +133,30 @@ En un perfil nuevo prepare una carpeta privada en la ruta indicada, limitada al 
 ## QA sintético y cambios de producción
 
 La revisión de producción encontró un bloqueo automático generado por QA, con correo de dominio reservado de prueba, sin identificadores compartidos y con un evento de auditoría. Se revocó a través de `manageBlockedContact`: sus 7 índices exclusivos se retiraron, el registro quedó inactivo y el evento se conservó. No quedan bloqueos activos de las marcas de QA conocidas.
+
+## Revisión de baja del 13 de diciembre de 2026
+
+No se solicitó la baja de ningún proyecto. Las lecturas de inventario se hicieron sobre las fuentes originales. Solo se añadieron respaldos en el almacenamiento privado de producción, sin reemplazar objetos existentes.
+
+### Dependencias de la aplicación
+
+Se comprobó la distribución 4.3.4 de la revisión `26ffbcf` en la web. El paquete identifica la aplicación web de producción, sin coincidencias con los identificadores de las aplicaciones antiguas. Las cinco funciones activas de producción no tenían referencias a los dos proyectos en los archivos de código y configuración inspeccionados ni en las variables de servicio. Se revisaron alias, configuración de compilación, flujos de GitHub, dominios y políticas IAM visibles. No se detectaron vínculos operativos entre proyectos. Esto no descarta consumidores externos, referencias por identificadores diferentes ni clientes antiguos.
+
+### Evidencia por proyecto
+
+| Control | microcuotas-e86ba | formulario-reactjs-f7217 |
+|---|---|---|
+| Firestore | 46 documentos en las colecciones inventariadas | 29.285 documentos en las colecciones inventariadas |
+| Authentication | 4 UID coincidentes con el respaldo | 27.227 UID coincidentes con el respaldo |
+| Realtime Database | Una instancia activa con siete valores raíz | Una instancia activa vacía |
+| Hosting | Sin publicación ni dominio propio asociado | Publicación con nueve archivos y una ruta a la función antigua, sin dominio propio asociado |
+| Cloud Functions | Ninguna | Una función activa sin ejecuciones registradas en 90 días |
+| Decisión | Primer candidato a baja tras validación final | Conservar hasta aclarar el tráfico y los consumidores antiguos |
+
+No se observaron escrituras ni eliminaciones de Firestore en los últimos 30 días en las métricas consultadas. Las lecturas observadas se concentran en la fecha del inventario. Hosting registró transferencia en varios días del período solo en el segundo proyecto. El tráfico por sí solo no permite identificar usuarios ni diferenciar solicitudes automatizadas. La portada histórica no carga el paquete de la aplicación actual.
+
+### Recuperación y condiciones previas
+
+Se corrigió el inventario previo de Realtime Database. Se copiaron datos y reglas de ambas instancias y se verificó la descarga con SHA-256. El emulador local aceptó las reglas y reprodujo el contenido de cada copia. Se respaldaron además las reglas publicadas de Firestore y Storage. El prefijo privado de cada proyecto contiene el manifiesto retirement-inventory.json. Se guardó una copia de los nueve archivos públicos de Hosting y su configuración. La copia de Storage independiente coincide en nombre, tamaño y MD5 para los 81 objetos. Las 144 referencias de las solicitudes apuntan a 68 objetos distintos incluidos en esa copia. Los enlaces originales dependen del bucket antiguo y perderían su destino al retirarlo. El visor local no los utiliza.
+
+Antes de cada baja, confirmar el uso de los datos y la ausencia de clientes externos, repetir el cotejo de cambios y respaldar cualquier diferencia. Mantener el historial fuera del circuito operativo y las cuentas con UID distintos separadas. Obtener autorización final específica por proyecto. Tras la primera baja, verificar formulario, acceso, Reportes y funciones de producción antes de considerar la segunda. Conservar los respaldos independientes. La [recuperación del proyecto en Google Cloud](https://docs.cloud.google.com/resource-manager/docs/delete-restore-projects) tiene límites y no garantiza recuperar todos los recursos.
