@@ -66,6 +66,11 @@ export default function Options() {
 
   const handleSubmit = async e => {
     e.preventDefault()
+    if (!/^[+]?[0-9() -]+$/.test(String(form.whatsappPhone).trim()) ||
+        !/^\d{10,15}$/.test(String(form.whatsappPhone).replace(/\D/g, ""))) {
+      alert("Ingrese un número de WhatsApp de 10 a 15 dígitos, incluido el código de país.");
+      return;
+    }
     setSaving(true)
     try {
       const params = { ...form, whatsappPhone: normalizeWhatsAppPhone(form.whatsappPhone) }
@@ -114,7 +119,8 @@ export default function Options() {
               value={form.whatsappPhone}
               onChange={handlePhoneChange}
               placeholder="5491123214014"
-              pattern="[0-9+() -]{10,}"
+              pattern="[+]?(?:[ \(\)\-]*[0-9]){10,15}[ \(\)\-]*"
+              title="Ingrese de 10 a 15 dígitos con el código de país"
               required
               style={{ marginLeft: 8 }}
             />

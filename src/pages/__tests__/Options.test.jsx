@@ -45,3 +45,12 @@ test("informa permisos insuficientes y no actualiza el contacto si falla el guar
     error.mockRestore();
   }
 });
+
+test("no guarda un contacto con pocos dígitos", async () => {
+  render(<MemoryRouter><Options /></MemoryRouter>);
+  const phone = await screen.findByRole("textbox", { name: /WhatsApp y del footer/i });
+  await userEvent.clear(phone);
+  await userEvent.type(phone, "12");
+  await userEvent.click(screen.getByRole("button", { name: "Guardar Cambios" }));
+  expect(mockUpdateSimulationParams).not.toHaveBeenCalled();
+});

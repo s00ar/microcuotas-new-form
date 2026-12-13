@@ -1,7 +1,7 @@
 import React from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import RequireAdmin from "../RequireAdmin";
+import RequireAdmin, { AccessRole } from "../RequireAdmin";
 
 const mockUseAuthState = jest.fn();
 const mockGetUserRole = jest.fn();
@@ -88,4 +88,17 @@ test("deniega el acceso si falla la consulta del perfil", async () => {
   } finally {
     error.mockRestore();
   }
+});
+
+test.each(["admin", "report"])("expone el rol validado %s al menú", async role => {
+  mockUseAuthState.mockReturnValue([{ uid: "qa" }, false]);
+  mockGetUserRole.mockResolvedValue(role);
+  render(
+    <MemoryRouter>
+      <RequireAdmin allowedRoles={["admin", "report"]}>
+        <AccessRole.Consumer>{value => <span>{value}</span>}</AccessRole.Consumer>
+      </RequireAdmin>
+    </MemoryRouter>
+  );
+  expect(await screen.findByText(role)).toBeInTheDocument();
 });

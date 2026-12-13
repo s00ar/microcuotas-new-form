@@ -76,6 +76,15 @@ describe("Report page", () => {
     jest.clearAllMocks();
   });
 
+  it("discards only the old report cache and does not persist rows", async () => {
+    localStorage.setItem("reportCache_v1:none:none", JSON.stringify({ rows: buildRows(2) }));
+    localStorage.setItem("keep", "value");
+    renderReport();
+    await screen.findByRole("cell", { name: "Persona 1" });
+    expect(localStorage.getItem("reportCache_v1:none:none")).toBeNull();
+    expect(localStorage.getItem("keep")).toBe("value");
+  });
+
   it("fetches data and updates pagination when the page size changes", async () => {
     renderReport();
 

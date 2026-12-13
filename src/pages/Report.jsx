@@ -1,3 +1,4 @@
+import { csvRow, parseDateInput } from "../utils/report";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuthState } from "react-firebase-hooks/auth";
 import {
@@ -210,18 +211,6 @@ const isMinor30Rejection = (cliente = {}) => {
 
 const filterVisibleClientes = (rows = []) => rows.filter((cliente) => !isMinor30Rejection(cliente));
 
-const parseDateInput = (value, { endOfDay = false } = {}) => {
-  if (!value) {
-    return null;
-  }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return null;
-  }
-  date.setHours(endOfDay ? 23 : 0, endOfDay ? 59 : 0, endOfDay ? 59 : 0, endOfDay ? 999 : 0);
-  return date;
-};
-
 const firebaseTimestampToDate = (timestamp) => {
   if (!timestamp || typeof timestamp.seconds !== "number") {
     return null;
@@ -414,7 +403,7 @@ const withTimeout = (promise, timeoutMs) =>
       });
   });
 
-const buildCacheKey = (start, end) => `${CACHE_KEY_PREFIX}:${start || "none"}:${end || "none"}`;
+
 
 const mergeClientesById = (existing = [], incoming = []) => {
   const map = new Map();
@@ -470,7 +459,7 @@ export default function Admin() {
   const prefetchInFlightRef = useRef(false);
   const backgroundRunIdRef = useRef(0);
   const lastFetchParamsRef = useRef({ start: undefined, end: undefined });
-  const [currentCacheKey, setCurrentCacheKey] = useState(null);
+
   const [editingMotivoId, setEditingMotivoId] = useState(null);
   const [editingMotivoValue, setEditingMotivoValue] = useState("");
   const [savingMotivoId, setSavingMotivoId] = useState(null);
@@ -617,8 +606,6 @@ export default function Admin() {
     async ({ start, end, force = false } = {}) => {
       const normalizedStart = start ?? null;
       const normalizedEnd = end ?? null;
-      const cacheKey = buildCacheKey(normalizedStart, normalizedEnd);
-      setCurrentCacheKey(cacheKey);
       setLoadError(null);
       const authInfo = authInfoRef.current || { uid: null, role: null };
       console.info("[report] loadClientes start", {
@@ -636,22 +623,6 @@ export default function Admin() {
         lastFetchParamsRef.current.end === normalizedEnd
       ) {
         return;
-      }
-
-      try {
-        const cachedRaw = localStorage.getItem(cacheKey);
-        if (cachedRaw) {
-          const cached = JSON.parse(cachedRaw);
-          const cachedRows = Array.isArray(cached?.rows) ? cached.rows : [];
-          if (cachedRows.length) {
-            const visibleCachedRows = filterVisibleClientes(cachedRows);
-            const enrichedCached = visibleCachedRows.map(buildClienteDerivedData);
-            setFullClientesData(enrichedCached);
-            setPage(0);
-          }
-        }
-      } catch (error) {
-        console.warn("No se pudo leer cache local del reporte:", error);
       }
 
       backgroundRunIdRef.current += 1;
@@ -693,26 +664,6 @@ export default function Admin() {
         setHasMoreData(moreAvailable);
         lastFetchParamsRef.current = { start: normalizedStart, end: normalizedEnd };
 
-        try {
-          const serialized = visibleRows.map(
-            ({
-              _timestampDate,
-              _timestampLabel,
-              _timestampLabelWithTime,
-              _searchableText,
-              _resolvedMotivo,
-              _normalizedMotivo,
-              _motivoOptionValue,
-              _estadoNormalized,
-              _tipoPrestamo,
-              _tipoPrestamoLabel,
-              ...rest
-            }) => rest
-          );
-          localStorage.setItem(cacheKey, JSON.stringify({ rows: serialized, savedAt: Date.now() }));
-        } catch (error) {
-          console.warn("No se pudo guardar cache local del reporte:", error);
-        }
       } catch (error) {
         if (error?.message === "request-timeout") {
           console.error("Timeout buscando datos del reporte.");
@@ -737,7 +688,7 @@ export default function Admin() {
         setIsLoadingData(false);
       }
     },
-    [setFullClientesData, setIsLoadingData, setPage, setCurrentCacheKey]
+    [setFullClientesData, setIsLoadingData, setPage]
   );
 
   useEffect(() => {
@@ -829,86 +780,39 @@ export default function Admin() {
     };
   }, [hasMoreData]);
 
+  // Remove only the obsolete report cache, which was shared between sessions.
   useEffect(() => {
-    if (!currentCacheKey) {
-      return;
-    }
-    if (isLoadingData || isPrefetchingOld) {
-      return;
-    }
     try {
-      const serialized = fullClientesData.map(
-        ({
-          _timestampDate,
-          _timestampLabel,
-          _searchableText,
-          _resolvedMotivo,
-          _normalizedMotivo,
-          _motivoOptionValue,
-          _estadoNormalized,
-          _tipoPrestamo,
-          _tipoPrestamoLabel,
-          ...rest
-        }) => rest
-      );
-      localStorage.setItem(currentCacheKey, JSON.stringify({ rows: serialized, savedAt: Date.now() }));
-    } catch (error) {
-      console.warn("No se pudo actualizar cache local del reporte:", error);
+      Object.keys(localStorage).filter(key => key.startsWith(CACHE_KEY_PREFIX + ":"))
+        .forEach(key => localStorage.removeItem(key));
+    } catch {
+      // Storage may be disabled in private sessions.
     }
-  }, [fullClientesData, currentCacheKey, isLoadingData, isPrefetchingOld]);
-
+  }, []);
 
   const toExport = () => {
-    let header = [
-      "nombre",
-      "apellido",
-      "cuil",
-      "telefono",
-      "email",
-      "monto",
-      "cuotas",
-      "tipoPrestamo",
-      "estado",
-      "motivoRechazo",
-      "motivoRechazoCodigo",
-      "resultadoEvaluacionCodigo",
-      "resultadoEvaluacionDescripcion",
-      "ingresoMensual",
-      "fechaIngreso",
-      "fechaSolicitud",
-      "\n",
+    const header = [
+      "nombre", "apellido", "cuil", "telefono", "email", "monto", "cuotas", "tipoPrestamo",
+      "estado", "motivoRechazo", "motivoRechazoCodigo", "resultadoEvaluacionCodigo",
+      "resultadoEvaluacionDescripcion", "ingresoMensual", "fechaIngreso", "fechaSolicitud",
     ];
-    let csvRows = filteredData.map((e) => {
-    let _ = [];
-    _[0] = e.nombre;
-    _[1] = e.apellido;
-    _[2] = e.cuil;
-    _[3] = e.telefono;
-    _[4] = e.email || "";
-    _[5] = e.monto;
-    _[6] = e.cuotas;
-    _[7] = e._tipoPrestamoLabel || e.tipoPrestamo || "";
-    _[8] = e.estado || "";
-    _[9] = e._resolvedMotivo || e.motivoRechazo || "";
-    _[10] = e.motivoRechazoCodigo || "";
-    _[11] = e.resultadoEvaluacionCodigo || "";
-    _[12] = normalizeMotivoForReport(e.resultadoEvaluacionDescripcion).text || "";
-    _[13] = e.ingresoMensual || "";
-    _[14] = e.fechaIngreso ? `"${e.fechaIngreso}"` : "";
-    const fecha = e._timestampDate || firebaseTimestampToDate(e.timestamp);
-    _[15] = fecha ? fecha.toISOString() : "";
-    _[16] = "\n";
-    return _;
-  });
-    var pom = document.createElement("a");
-    var blob = new Blob([header, ...csvRows], {
-      type: "text/csv;charset=utf-8;",
+    const csvRows = filteredData.map(e => {
+      const fecha = e._timestampDate || firebaseTimestampToDate(e.timestamp);
+      return csvRow([
+        e.nombre, e.apellido, e.cuil, e.telefono, e.email, e.monto, e.cuotas,
+        e._tipoPrestamoLabel || e.tipoPrestamo, e.estado, e._resolvedMotivo || e.motivoRechazo,
+        e.motivoRechazoCodigo, e.resultadoEvaluacionCodigo,
+        normalizeMotivoForReport(e.resultadoEvaluacionDescripcion).text, e.ingresoMensual,
+        e.fechaIngreso, fecha?.toISOString(),
+      ]);
     });
-    var url = URL.createObjectURL(blob);
-    pom.href = url;
-    pom.setAttribute("download", "download.csv");
-    pom.click();
-    alert("Archivo exportado correctamente");
+    const link = document.createElement("a");
+    const blob = new Blob([csvRow(header), ...csvRows], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    link.href = url;
+    link.download = "download.csv";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleBusquedaChange = (event) => {
@@ -1692,7 +1596,7 @@ export default function Admin() {
           </div>
         )}
         <div className="table__container">
-          <h6>Clickea en cada encabezado para ordenarlo por ese valor</h6>
+          <h6>Haga clic en el encabezado para ordenar la columna.</h6>
           <div className="table__layout">
           <div className="table__scroll">
             <table>

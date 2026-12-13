@@ -6,7 +6,10 @@ import '../css/Header.css';
 import { auth, logout } from "../firebase";
 import { useAuthState } from 'react-firebase-hooks/auth'
 
+import { AccessRole } from "./RequireAdmin";
+
 function Header() {
+  const role = React.useContext(AccessRole);
   const [user] = useAuthState(auth);
   const navigate = useNavigate();
 
@@ -18,57 +21,24 @@ function Header() {
       console.error("Error al cerrar sesión:", err);
       }
   };
-return (
-<div className="header">
-    <img className="admin__logo" src={Logo} alt="Micro Cuotas" />
-      <div className="barra-navegacion">        
-        {/* if the user is logged show logout if not show show login */}
-            {user && !user.isAnonymous ? (
-                <>
-                <div className='header__button'>
-                    <Link to="/login">
-                        <button className='header__button'>
-                        Estadisticas
-                        </button>
-                    </Link>
-                    <Link to="/report">
-                        <button>
-                        Reportes
-                        </button>
-                    </Link>
-                    <Link to="/logs-bcra">
-                        <button>
-                        Logs BCRA
-                        </button>
-                    </Link>
-                    <Link to="/blocked-contacts">
-                        <button>
-                        Bloqueados
-                        </button>
-                    </Link>
-                </div>
-                    <Link to="/options">
-                        <button className='header__button'>
-                        Opciones del sistema
-                        </button>
-                    </Link>
-                    <br/>
-                    <button
-                    onClick={handleLogout}
-                    className='header__button'
-                    >
-                    Salir
-                    </button>
-                </>
-            ) : (
-                <>
-
-                    <Link to="/login">
-                        Ingresar al sistema
-                    </Link>
-                </>
+  return (
+    <div className="header admin-header">
+      <img className="admin__logo" src={Logo} alt="Micro Cuotas" />
+      <nav className="barra-navegacion" aria-label="Administración">
+        {user && !user.isAnonymous ? (
+          <>
+            {role && <Link to="/report">Reportes</Link>}
+            {role && <Link to="/logs-bcra">Logs BCRA</Link>}
+            {role === "admin" && (
+              <>
+                <Link to="/blocked-contacts">Bloqueados</Link>
+                <Link to="/options">Opciones del sistema</Link>
+              </>
             )}
-      </div>
+            <button type="button" onClick={handleLogout}>Salir</button>
+          </>
+        ) : <Link to="/login">Ingresar al sistema</Link>}
+      </nav>
     </div>
   );
 }
