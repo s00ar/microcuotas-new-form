@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuthState } from "react-firebase-hooks/auth";
 import { auth, logInWithEmailAndPassword } from "../firebase";
 
@@ -12,14 +12,16 @@ function Login() {
   const [password, setPassword] = useState("");
   const [user, authLoading] = useAuthState(auth);
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const canRedirect = user && !user.isAnonymous && user.uid !== state?.deniedUid;
 
   useGlobalLoadingEffect(authLoading);
 
   useEffect(() => {
-    if (!authLoading && user) {
+    if (!authLoading && canRedirect) {
       navigate("/report", { replace: true });
     }
-  }, [authLoading, user, navigate]);
+  }, [authLoading, canRedirect, navigate]);
 
   return (
     <div>
@@ -31,7 +33,7 @@ function Login() {
       </div>
       <div className="login">
         <div className="login__container">
-          {!user && !authLoading && (
+          {!canRedirect && !authLoading && (
             <div className="login__form">
               <input
                 type="email"

@@ -20,12 +20,12 @@ function SolicitudExitosa() {
   const displayName = normalizeName(nombre);
   const isPreaprobada = estado === SOLICITUD_ESTADOS.PREAPROBADA;
   const isRechazada = estado === SOLICITUD_ESTADOS.RECHAZADA;
-  const title = isPreaprobada
+  const title = !estado ? "Sin resultado disponible" : isPreaprobada
     ? "Su solicitud fue preaprobada"
     : isRechazada
     ? "Su solicitud fue rechazada"
     : "Su solicitud quedó pendiente";
-  const message = isPreaprobada
+  const message = !estado ? "Vuelva al inicio para comenzar su solicitud." : isPreaprobada
     ? "Muchas gracias, " + displayName + ". Guardamos su solicitud. Continúe el proceso por WhatsApp."
     : isRechazada
     ? "Muchas gracias, " + displayName + ". Guardamos su solicitud, pero no podemos continuar con la aprobación."

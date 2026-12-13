@@ -33,3 +33,8 @@ test.each([
   expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: /Continuar por WhatsApp/i })).not.toBeInTheDocument();
 });
+test("no confirma una solicitud sin estado", () => {
+  renderResult(undefined);
+  expect(screen.getByText("Sin resultado disponible")).toBeInTheDocument();
+  expect(screen.queryByText(/Guardamos su solicitud/)).not.toBeInTheDocument();
+});

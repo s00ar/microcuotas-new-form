@@ -15,7 +15,7 @@ export default function RequireAdmin({ children, allowedRoles = DEFAULT_ALLOWED_
     let active = true;
 
     if (authLoading) return () => { active = false; };
-    if (!user) {
+    if (!user || user.isAnonymous) {
       setRoleAllowed(false);
       return () => { active = false; };
     }
@@ -40,8 +40,8 @@ export default function RequireAdmin({ children, allowedRoles = DEFAULT_ALLOWED_
     return <p>Cargando...</p>;
   }
 
-  if (!user || !roleAllowed) {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (!user || user.isAnonymous || !roleAllowed) {
+    return <Navigate to="/login" replace state={{ from: location.pathname, deniedUid: user?.uid }} />;
   }
 
   return children;

@@ -64,6 +64,15 @@ describe("Auth related pages", () => {
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/report", { replace: true }));
   });
 
+  it.each([{ isAnonymous: true }, { isAnonymous: false }])("keeps login accessible after denial %#", flags => {
+    mockUseAuthState.mockReturnValue([{ uid: "visitor", ...flags }, false]);
+    render(<MemoryRouter initialEntries={[{ pathname: "/login", state: { deniedUid: flags.isAnonymous ? undefined : "visitor" } }]}>
+      <Login />
+    </MemoryRouter>);
+    expect(screen.getByPlaceholderText(/Correo/i)).toBeInTheDocument();
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
   it("allows logging in by calling the firebase helper", async () => {
     renderWithRouter(<Login />);
 

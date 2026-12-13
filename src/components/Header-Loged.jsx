@@ -23,7 +23,7 @@ return (
     <img className="admin__logo" src={Logo} alt="Micro Cuotas" />
       <div className="barra-navegacion">        
         {/* if the user is logged show logout if not show show login */}
-            {user ? (
+            {user && !user.isAnonymous ? (
                 <>
                 <div className='header__button'>
                     <Link to="/login">
