@@ -6,7 +6,7 @@ const read = file => fs.readFileSync(file, 'utf8');
 const {version} = JSON.parse(read('package.json'));
 const assets = JSON.parse(read('build/asset-manifest.json'));
 const index = read('build/index.html');
-const files = {};
+const files = [];
 const sha = process.env.GITHUB_SHA;
 const run = Number(process.env.GITHUB_RUN_ID);
 assert.match(sha, /^[a-f0-9]{40}$/);
@@ -33,9 +33,10 @@ for (const path of paths) {
   assert(fs.lstatSync(src).isFile());
   const bytes = fs.readFileSync(src);
   assert(bytes.length && bytes.length < 10000000);
-  files[path] = createHash('sha256').update(bytes).digest('hex');
+  files.push({path, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex')});
   fs.mkdirSync('dist-hostinger/'+path.substring(0,path.lastIndexOf('/')+1),{recursive:true});
   fs.writeFileSync('dist-hostinger/'+path,bytes);
 }
-fs.writeFileSync('dist-hostinger/release.json', JSON.stringify({version,sha,run,files},null,2)+'\n');
-console.log(version,sha,run,Object.keys(files).length);
+const release = {version,gitHead:sha,run,files,firebaseProjectId:'microcuotas-dev',frontend:'https://app.microcuotas.com.ar'};
+fs.writeFileSync('dist-hostinger/release.json', JSON.stringify(release,null,2)+'\n');
+console.log(version,sha,run,files.length);
