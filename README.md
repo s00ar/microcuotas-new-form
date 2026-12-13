@@ -4,7 +4,7 @@ Aplicación React con autenticación de Firebase, solicitudes, reportes administ
 
 ## Producción autorizada
 
-La publicación vigente de 4.3.3 procede de [GitHub Actions 49126318511](https://github.com/s00ar/microcuotas-new-form/actions/runs/49126318511), fuente `2cc7d1d`. Solo `release/hostinger` activa la publicación del frontend. Hostinger revisa `hostinger-dist` cada dos minutos. FTPS queda solo para emergencias. Ver [operación y recuperación](docs/PRODUCTION.md).
+La versión vigente es 4.3.4, publicada desde `26ffbcf` mediante [GitHub Actions 49132937752](https://github.com/s00ar/microcuotas-new-form/actions/runs/49132937752). Solo `release/hostinger` activa la publicación del frontend. Hostinger revisa `hostinger-dist` cada dos minutos. FTPS queda solo para emergencias. Ver [operación y recuperación](docs/PRODUCTION.md).
 
 - **Firebase Project ID:** microcuotas-dev
 - **Nombre visible actual:** Microcuotas-Dev

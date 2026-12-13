@@ -13,7 +13,15 @@ El canal de producción del frontend es `release/hostinger`. El sitio sigue en [
 
 Firebase queda separado. Para validar desde el commit indicado en gitHead, extraiga el artefacto frontend de esa misma ejecución en build/ en una copia limpia. Si usa git archive sobre el commit de distribución, añada `-c core.autocrlf=false` a git antes de archive. Use el wrapper con `-FrontendReleaseManifest ./build/release.json -ValidateOnly`. No reconstruya en Windows para comparar artefactos de Linux.
 
-### Evidencia de la primera publicación
+## Producción 4.3.4 · 13 de diciembre de 2026
+
+[GitHub Actions 49132937752](https://github.com/s00ar/microcuotas-new-form/actions/runs/49132937752) compiló la revisión `26ffbcf83471e9c2a4ff7f9dd67d75f7df4edbc2` de `release/hostinger`. Distribución `33b5e16f4dc2c441fa9acc2f753f82082c6c2d53` en `hostinger-dist`. El paquete local `artifacts/release/hostinger-49132937752-lf.zip` tiene SHA-256 `b2babc836ae8e12eda625738ff264e56c6532916fe9fa37c5765b2fa63be0818`. Manifiesto `artifacts/staging/gh49132937752-lf/release.json`. JS `main.91b7e3e2.js`, CSS `main.41218bdf.css`. GitHub y la ejecución local aprobaron 20 suites y 119 pruebas. Pasaron 14 pruebas de reglas en el emulador y el ensayo de instalación, reversión y repetición en PHP.
+
+Correcciones verificables en `src/pages/Report.jsx`, `src/utils/report.js`, `src/pages/Options.jsx`, `src/components/RequireAdmin.jsx` y `src/components/Header-Loged.jsx`. La revisión anterior devolvía cero de tres solicitudes al filtrar por el día local en Buenos Aires, exportaba una columna vacía, mostraba accesos administrativos a report y consideraba válido un teléfono de dos cifras. Ahora se usan límites de fecha locales, CSV de 16 columnas con escape de valores y un menú según el rol verificado. Se retiró la caché persistente de solicitudes compartida por distintas sesiones. El servidor de producción sigue en `microcuotas-dev`, sin publicación nueva de Functions ni reglas. FTPS queda solo para emergencias. La última distribución anterior es `0156fc9` (4.3.3).
+
+Durante la transición se observaron 33 respuestas sin errores. El verificador público confirmó 13 de 15 hashes, incluidas las tres rutas HTML. Ambos PNG coincidieron píxel por píxel. Pasó el wrapper de Firebase con `-ValidateOnly`. Véase [QA](QA.md) para el detalle por rol.
+
+### Evidencia de la primera publicación automática de 4.3.3
 
 [Actions 49126318511](https://github.com/s00ar/microcuotas-new-form/actions/runs/49126318511) publicó 4.3.3 desde `2cc7d1d3949ca057ec1b2326ece770aa258fdacc`. Distribución `0156fc9ba8b2c41099f376defeb9c3b900317ad9`. El ZIP local de distribución `artifacts/release/hostinger-49126318511-lf.zip` tiene SHA-256 `006cec2809256975e0baa88e1b8022968523feacee719f93485f041f22d44dce`. El ZIP sin sufijo -lf es inválido por conversión de saltos de línea.
 

@@ -13,7 +13,7 @@ Pruebas transaccionales de Functions con Firestore Emulator:
 
     & .\tests\firestore\node_modules\.bin\firebase.cmd emulators:exec --only firestore --project demo-microcuotas --config .\firebase.rules-test.json "node --test .\functions\identity.integration.test.js"
 
-El proyecto demo-microcuotas se usa solamente en emuladores. No apunte pruebas automatizadas a la base productiva.
+El proyecto demo-microcuotas se usa solamente en emuladores. Nunca apunte estas suites a la base productiva.
 
 ## Casos funcionales obligatorios
 
@@ -33,7 +33,21 @@ El proyecto demo-microcuotas se usa solamente en emuladores. No apunte pruebas a
 
 Después del despliegue, use únicamente accesos de prueba e identificadores sintéticos únicos. Antes de crear registros, anote los IDs generados para limpiar solo esos registros y sus índices relacionados. No elimine eventos de auditoría. Verifique frontend y Functions mediante sus artefactos, hashes, interfaz y operaciones del sistema; el código HTTP 200 no basta.
 
-## Verificación de 4.3.3 el 13 de diciembre de 2026
+## Pruebas de roles en producción · 4.3.4
+
+Chrome en sesiones aisladas, zona America/Argentina/Buenos_Aires, a 1600×940 y 390×844. Se verificaron los siguientes resultados el 13 de diciembre de 2026.
+
+| Pantalla | report | admin |
+|---|---|---|
+| Reportes | Tres solicitudes del día, CSV con 16 columnas, cambio de estado y bloqueo individual | Mismos filtros, CSV y edición. Bloqueo de dos solicitudes en lote |
+| Contactos bloqueados | Enlace oculto y acceso directo redirigido al login | Tres bloqueos con motivo y origen. Búsqueda, selección de los cuatro tipos, alta por correo, edición y revocación |
+| Opciones | Enlace oculto y acceso directo redirigido al login | Rangos y contacto cotejados con la configuración. Se aceptó un número con formato y se rechazaron dos cifras |
+
+Cada solicitud conservó su vínculo y cuatro identificadores. Editar el bloqueo manual conservó la fecha original y cambió la de actualización. No se guardaron parámetros en producción. La prueba comprobó la marca de actualización antes y después. El guardado del teléfono normalizado y el manejo de errores se probaron en Jest. Se eliminaron cuentas, perfiles, solicitudes, contactos e índices sintéticos y se conservó la auditoría.
+
+Para repetir con autorización, use Chrome, las dependencias del proyecto y `npm ci --prefix tests/production`. Ejecute `node tests/production/roles.mjs --production-qa` desde la raíz con las credenciales locales autorizadas. Esta prueba escribe en producción y se ejecuta por separado del CI. Compruebe los dos mensajes finales de limpieza. Mantenga las capturas de `artifacts/qa/` fuera de Git.
+
+## Verificación histórica de 4.3.3 el 13 de diciembre de 2026
 
 - Frontend 19 suites, 113/113 con Jest y --forceExit. Build local CI=true aprobado. Quedan avisos de Browserslist y fs.F_OK. No se verificó un job remoto de CI.
 - Functions 31/31 con las seis pruebas transaccionales. Reglas 14/14 contra el emulador ya activo en 127.0.0.1:8185.
@@ -41,13 +55,13 @@ Después del despliegue, use únicamente accesos de prueba e identificadores sin
 - Navegador en 390×844 y 1280×720. En ambos tamaños se rechazaron 29 y 71 y se avanzó hasta CUIL con 30, 31, 69 y 70. En /clientform el aviso precede al contacto. En móvil se verificó el envío deshabilitado, habilitado al confirmar y deshabilitado al desmarcar. Sin enviar solicitudes desde el navegador.
 - En móvil se confirmó el login tras visitar /register, /report, /options, /blocked-contacts y /logs-bcra sin permisos. Se revisó /rechazo-nombre y el regreso al inicio desde /solicitud-exitosa sin estado. El pie ya no tapa Finalizar. La navegación directa a estas vistas no verifica un resultado real de BCRA.
 
-Para completar la aceptación hacen falta sesiones de navegador QA de admin y report, con datos sintéticos aislados. Verificar Reportes, CSV, desplegable, Opciones, configuración de contacto y resultados finales del circuito BCRA. No usar usuarios personales ni enviar mensajes comerciales. Las cuentas temporales de API se eliminaron y no tenían contraseña.
+Se verificaron Reportes, Contactos bloqueados y Opciones con cuentas temporales de ambos roles. Quedan el aviso del Paso 5 en el flujo completo y los resultados finales de aprobación y rechazo BCRA en producción con casos autorizados. No se modificó el contacto global ni se enviaron mensajes.
 
 Clientify sigue inactivo. No se encontró CLIENTIFY_API_KEY en Secret Manager ni syncSolicitudToClientify desplegada. Confirmar la necesidad comercial antes de provisionar el secreto. No se migraron ni eliminaron proyectos o datos históricos. Las 29.226 rutas exclusivas y las colisiones de correo con UID diferente necesitan evidencia de negocio. La restauración local de Firestore histórico pasó. Quedan Auth, Storage y el export productivo, con autorización previa para cualquier infraestructura facturable. Ver [reconciliación](data-reconciliation-2026-12-13.md).
 
 ## Prueba de publicación
 
-La publicación vigente de 4.3.3 procede de [GitHub Actions 49126318511](https://github.com/s00ar/microcuotas-new-form/actions/runs/49126318511), fuente `2cc7d1d`. Solo `release/hostinger` activa la publicación del frontend. Hostinger revisa `hostinger-dist` cada dos minutos. FTPS queda solo para emergencias. Ver [operación y recuperación](PRODUCTION.md).
+La versión vigente es 4.3.4, publicada desde `26ffbcf` mediante [GitHub Actions 49132937752](https://github.com/s00ar/microcuotas-new-form/actions/runs/49132937752). Solo `release/hostinger` activa la publicación del frontend. Hostinger revisa `hostinger-dist` cada dos minutos. FTPS queda solo para emergencias. Ver [operación y recuperación](PRODUCTION.md).
 
 [Actions 49126318511](https://github.com/s00ar/microcuotas-new-form/actions/runs/49126318511) publicó 4.3.3 desde `2cc7d1d3949ca057ec1b2326ece770aa258fdacc`. Distribución `0156fc9ba8b2c41099f376defeb9c3b900317ad9`. El ZIP local de distribución `artifacts/release/hostinger-49126318511-lf.zip` tiene SHA-256 `006cec2809256975e0baa88e1b8022968523feacee719f93485f041f22d44dce`. El ZIP sin sufijo -lf es inválido por conversión de saltos de línea.
 
