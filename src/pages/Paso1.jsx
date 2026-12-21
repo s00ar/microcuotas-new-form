@@ -1,13 +1,27 @@
 import "../css/Pasos.css";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import React, { useState } from "react";
 import Banner from "../components/Header";
 import LottieAnim from "../components/LottieAnim";
 
+function initialValue(params, name, min, max, step, fallback) {
+  const raw = params.get(name);
+  if (!raw || !/^\d+$/.test(raw)) return fallback;
+  const value = Number(raw);
+  return value >= min && value <= max && (value - min) % step === 0
+    ? value
+    : fallback;
+}
+
 function Paso1() {
   const navigate = useNavigate();
-  const [cuotas, setCuotas] = useState("12");
-  const [monto, setMonto] = useState(500000);
+  const { search } = useLocation();
+  const [cuotas, setCuotas] = useState(() =>
+    initialValue(new URLSearchParams(search), "cuotas", 2, 12, 1, 12)
+  );
+  const [monto, setMonto] = useState(() =>
+    initialValue(new URLSearchParams(search), "monto", 100000, 500000, 5000, 500000)
+  );
 
   const handleCuotasChange = (e) => {
     const newValue = parseInt(e.target.value);
