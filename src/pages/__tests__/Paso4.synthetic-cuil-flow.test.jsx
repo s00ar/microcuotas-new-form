@@ -167,3 +167,43 @@ test.each([
   );
   expect(global.fetch).not.toHaveBeenCalled();
 });
+
+test.each([
+  ["identidad", "20303948091", /No, los datos/i],
+  ["evaluación", "20303948092", /Sí, confirmo/i],
+])("reintenta el rechazo por %s sin avanzar ni enviar dos veces", async (tipo, cuil, accion) => {
+  mockSaveRechazo.mockReset().mockRejectedValueOnce({ code: "duplicate_fields" });
+  global.fetch = jest.fn();
+  render(
+    <MemoryRouter initialEntries={[{
+      pathname: "/paso4",
+      state: { cuil, cuotas: "12", monto: 100000, birthdate: "1990-01-01" },
+    }]}>
+      <Routes>
+        <Route path="/paso4" element={React.createElement(require("../Paso4").default)} />
+        <Route path="/rechazo-nombre" element={<p>Identidad rechazada</p>} />
+      </Routes>
+    </MemoryRouter>
+  );
+  await screen.findByText(tipo === "identidad" ? /CLIENTE DE PRUEBA/i : /BCRA TEST/i);
+  fireEvent.click(screen.getByRole("button", { name: accion }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/No pudimos confirmar/i);
+  expect(screen.queryByText("Identidad rechazada")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Cerrar" })).toBeNull();
+  let resolveSave;
+  mockSaveRechazo.mockImplementationOnce(() => new Promise(resolve => { resolveSave = resolve; }));
+  const retry = screen.getByRole("button", { name: "Reintentar" });
+  fireEvent.click(retry);
+  fireEvent.click(retry);
+  expect(mockSaveRechazo).toHaveBeenCalledTimes(2);
+  expect(mockSaveRechazo.mock.calls[1]).toEqual(mockSaveRechazo.mock.calls[0]);
+  resolveSave({ id: "local" });
+  if (tipo === "identidad") {
+    await screen.findByText("Identidad rechazada");
+  } else {
+    fireEvent.click(await screen.findByRole("button", { name: "Cerrar" }));
+    expect(screen.queryByText("Cerrar")).toBeNull();
+  }
+  expect(mockSaveRechazo).toHaveBeenCalledTimes(2);
+  expect(global.fetch).not.toHaveBeenCalled();
+});

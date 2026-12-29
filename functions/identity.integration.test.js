@@ -191,3 +191,29 @@ test("concurrent requests sharing an identifier cannot both be accepted", skipOp
     assert.ok(contact.reason);
   }
 });
+
+test("reintento de rechazo tras fallo y respuesta perdida", skipOptions, async () => {
+  const payload = makeSolicitud({
+    estado: "rechazada",
+    bcraRequestId: crypto.randomUUID(),
+    origen: "paso4_confirmacion",
+    motivoRechazoCodigo: "bcra_mora_activa",
+  });
+  const clients = db.collection("clientes");
+  // Firestore aborts the transaction for an unsupported field value.
+  await assert.rejects(() => identity.submitSolicitud({ ...payload, invalid: undefined }), /undefined/);
+  assert.equal((await clients.get()).size, 0);
+  const responses = await Promise.all([identity.submitSolicitud(payload), identity.submitSolicitud(payload)]);
+  const first = responses.find(row => row.outcome === "created");
+  const replay = await identity.submitSolicitud(payload);
+  const rows = await clients.get();
+  assert.equal(rows.size, 1);
+  assert.equal(rows.docs[0].id, first.applicationId);
+  assert.equal(rows.docs[0].data().estado, "rechazada");
+  assert.equal(replay.applicationId, first.applicationId);
+  assert.equal(responses[0].applicationId, responses[1].applicationId);
+  await assert.rejects(
+    () => identity.submitSolicitud({ ...payload, bcraRequestId: crypto.randomUUID() }),
+    error => error.details?.reason === "recent_cuil"
+  );
+});

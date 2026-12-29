@@ -146,13 +146,24 @@ const submitSolicitud = async (rawPayload) => {
   }
 
   const identifiers = identifiersFor(payload);
-  const applicationRef = db.collection("clientes").doc();
+  // A lost response must replay only this rejection, before the recent-CUIL check.
+  const retryable = payload.estado === "rechazada" && typeof payload.bcraRequestId === "string" &&
+    payload.bcraRequestId.trim().length > 0;
+  const clients = db.collection("clientes");
+  const applicationRef = retryable
+    ? clients.doc(crypto.createHash("sha256").update(JSON.stringify([
+        payload.bcraRequestId, payload.cuil, payload.motivoRechazoCodigo, payload.origen,
+      ])).digest("hex"))
+    : clients.doc();
   const contactRef = db.collection("blockedContacts").doc();
   const blockRefs = identifiers.map((item) => db.collection("blockedIdentifiers").doc(item.id));
   const claimRefs = identifiers.map((item) => db.collection("identityClaims").doc(item.id));
   const now = admin.firestore.Timestamp.now();
 
   const result = await db.runTransaction(async (tx) => {
+    if (retryable && (await tx.get(applicationRef)).exists) {
+      return { outcome: "replayed", applicationId: applicationRef.id };
+    }
     const historicalQueries = identifiers.map((item) => {
       const field = item.type === "nombre" ? "nombreCompleto" : item.type;
       const value = item.type === "nombre" ? payload.nombreCompleto : item.value;

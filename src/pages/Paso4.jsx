@@ -523,10 +523,10 @@ function Paso4() {
   const [rejectionPrompt, setRejectionPrompt] = useState(null);
   const [isConfirming, setIsConfirming] = useState(false);
   const normalizedCuil = useMemo(() => String(cuil || "").replace(/\D/g, ""), [cuil]);
-  const rejectionPersistedRef = useRef(false);
-  const lastRejectionKeyRef = useRef(null);
+  const [retryRejection, setRetryRejection] = useState(null);
+  const [savingRejection, setSavingRejection] = useState(false);
   const confirmLockRef = useRef(false);
-  const rejectionLockRef = useRef(0);
+  const rejectionLockRef = useRef(false);
   useGlobalLoadingEffect(isLoading);
 
   const formattedDate = useMemo(() => formatDate(birthdate), [birthdate]);
@@ -851,26 +851,19 @@ function Paso4() {
   };
 
   const persistRejection = async (motivo, motivoCodigo, origen = "paso4", extra = {}) => {
-    if (!motivo || !cuil) {
-      return;
-    }
+    if (rejectionLockRef.current) return false;
+    rejectionLockRef.current = true;
+    setSavingRejection(true);
+    setRetryRejection(null);
     const motivoNormalizado =
       motivoCodigo === "bcra_sin_datos" ? BCRA_MISSING_DATA_SHORT : motivo;
-    const key = `${cuil}:${motivoCodigo || "sin_codigo"}`;
-    if (rejectionPersistedRef.current && lastRejectionKeyRef.current === key) {
-      return;
-    }
-    const now = Date.now();
-    if (rejectionLockRef.current && now - rejectionLockRef.current < 1500) {
-      return;
-    }
-    rejectionLockRef.current = now;
-	    try {
-	      const {
-	        resultadoEvaluacionCodigo: extraResultadoCodigo,
-	        resultadoEvaluacionDescripcion: extraResultadoDescripcion,
-	        ...restExtra
-      } = extra || {};
+    try {
+      if (!motivo || !cuil) throw new Error("invalid_rejection");
+      const {
+        resultadoEvaluacionCodigo: extraResultadoCodigo,
+        resultadoEvaluacionDescripcion: extraResultadoDescripcion,
+        ...restExtra
+      } = extra;
       const resultadoMapeado = mapReasonToResultado(motivoCodigo);
       await saveRechazo({
         motivoRechazo: motivoNormalizado,
@@ -890,54 +883,25 @@ function Paso4() {
           extraResultadoDescripcion ?? resultadoMapeado?.descripcion ?? null,
         ...restExtra,
       });
-	      rejectionPersistedRef.current = true;
-	      lastRejectionKeyRef.current = key;
-	    } catch (persistErr) {
-	      const isDuplicate =
-	        persistErr?.code === "duplicate_fields" || String(persistErr?.message || "") === "duplicate_fields";
-	      if (isDuplicate) {
-	        // QA / reintentos: si ya se guardÃ³ un rechazo reciente, no frenamos el flujo ni spameamos consola.
-	        console.warn("Paso4 persistRechazo duplicado (omitido)", {
-	          cuil,
-	          motivoCodigo: motivoCodigo || "sin_codigo",
-	          fields: persistErr?.fields ?? null,
-	        });
-	        rejectionPersistedRef.current = true;
-	        lastRejectionKeyRef.current = key;
-	        return;
-	      }
-	      console.error("Paso4 persistRechazo error", persistErr);
-	    }
-	  };
+	      return true;
+    } catch (error) {
+      setRetryRejection({ identity: origen === "paso4_usuario_rechazo" });
+      return false;
+    } finally {
+      rejectionLockRef.current = false;
+      setSavingRejection(false);
+    }
+  };
 
-
-  const resetRejectionPrompt = () => {
+  const handleRejectionClose = () => {
     setRejectionPrompt(null);
     confirmLockRef.current = false;
   };
 
-  const openRejectionPrompt = (evaluation) => {
-    setRejectionPrompt(evaluation);
-    rejectionPersistedRef.current = false;
-  };
-
-  const persistCurrentRejection = async (extra = {}, origen = "paso4_confirmacion") => {
-    if (!rejectionPrompt || rejectionPersistedRef.current) {
-      return;
-    }
-    await persistRejection(
-      rejectionPrompt.message,
-      rejectionPrompt.reason,
-      origen,
-      { evaluacion: rejectionPrompt, ...extra }
-    );
-    rejectionPersistedRef.current = true;
-  };
-
-  const handleRejectionClose = async () => {
-    await persistCurrentRejection();
-    resetRejectionPrompt();
-  };
+  const saveEvaluation = (evaluation) =>
+    persistRejection(evaluation.message, evaluation.reason, "paso4_confirmacion", {
+      evaluacion: evaluation,
+    });
 
   const handleConfirm = async () => {
     if (confirmLockRef.current) {
@@ -997,10 +961,8 @@ function Paso4() {
     const evaluation = evaluateBcraEligibility(bcraData, bcraHistoricalData, rejectionMessages);
 
     if (!evaluation.ok) {
-      openRejectionPrompt(evaluation);
-      await persistRejection(evaluation.message, evaluation.reason, "paso4_confirmacion", {
-        evaluacion: evaluation,
-      });
+      setRejectionPrompt(evaluation);
+      await saveEvaluation(evaluation);
       confirmLockRef.current = false;
       setIsConfirming(false);
       return;
@@ -1024,7 +986,7 @@ function Paso4() {
   };
 
   const handleReject = async () => {
-    await persistRejection(
+    const saved = await persistRejection(
       "La identidad informada por el BCRA no fue confirmada por la persona solicitante.",
       "identidad_no_confirmada",
       "paso4_usuario_rechazo",
@@ -1034,11 +996,22 @@ function Paso4() {
       }
     );
 
+    if (!saved) return;
     navigate("/rechazo-nombre", {
       state: { cuil, cuotas, monto, birthdate, nombre: finalName },
     });
   };
-  const disableConfirm = !finalName || isLoading || isConfirming;
+  const locked = isConfirming || savingRejection || Boolean(rejectionPrompt || retryRejection);
+  const retryNotice = retryRejection && (
+    <div role="alert">
+      <p>No pudimos confirmar el registro del rechazo. Volvé a intentarlo.</p>
+      <button type="button" className="verification__btn"
+        onClick={retryRejection.identity ? handleReject : () => saveEvaluation(rejectionPrompt)}>
+        Reintentar
+      </button>
+    </div>
+  );
+  const disableConfirm = !finalName || isLoading || locked;
     return (
       <div>
       <div className="banner__container">
@@ -1120,9 +1093,10 @@ function Paso4() {
                 >
                 SÃ­, confirmo que soy esa persona
               </button>
-              <button className="verification__btn" onClick={handleReject}>
+              <button className="verification__btn" onClick={handleReject} disabled={locked}>
                 No, los datos no me corresponden
               </button>
+              {!rejectionPrompt && retryNotice}
               {!isLoading && !personName && !error && (
                 <p className="verification__status-text">Esperando datos de BCRA...</p>
               )}
@@ -1137,9 +1111,11 @@ function Paso4() {
               {rejectionPrompt.message}
             </p>
             <div className="rejection-modal__actions">
-              <button type="button" className="verification__btn verification__btn--small" onClick={handleRejectionClose}>
-                Cerrar
-              </button>
+              {savingRejection ? <span role="status">Guardando…</span> : retryNotice || (
+                <button type="button" className="verification__btn verification__btn--small" onClick={handleRejectionClose}>
+                  Cerrar
+                </button>
+              )}
             </div>
           </div>
         </div>
