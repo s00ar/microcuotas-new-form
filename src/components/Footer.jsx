@@ -4,9 +4,10 @@ import { useContactSettings } from "./ContactSettingsProvider";
 
 const loanMetrics = [
   "Plazo: 1 a 12 meses",
-  "TNA: 136,87% + IVA",
-  "CFT: 265,93% + IVA",
-  "TEA: 265,93% + IVA",
+  "TNA: 266,50% + IVA",
+  "CFTNA de ejemplo: 322,47%",
+  "TEA: 1.009,74% + IVA",
+  "CFTEA de ejemplo: 1.639,43% (IVA incluido)",
   "Sin gastos adicionales",
 ];
 
