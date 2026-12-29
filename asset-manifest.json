@@ -1,13 +1,13 @@
 {
   "files": {
     "main.css": "/static/css/main.12083cf3.css",
-    "main.js": "/static/js/main.c132c54f.js",
+    "main.js": "/static/js/main.e9f054bc.js",
     "static/js/206.04e6168b.chunk.js": "/static/js/206.04e6168b.chunk.js",
     "static/media/logo_textoblanco_fondotransp.png": "/static/media/logo_textoblanco_fondotransp.e9244a52242ba6ff2a72.png",
     "index.html": "/index.html"
   },
   "entrypoints": [
     "static/css/main.12083cf3.css",
-    "static/js/main.c132c54f.js"
+    "static/js/main.e9f054bc.js"
   ]
 }
