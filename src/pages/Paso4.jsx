@@ -1,3 +1,4 @@
+import { BCRA_TEST_CUILS } from "../config/bcraTestCuils";
 import "../css/Pasos.css";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -399,18 +400,7 @@ export const evaluateBcraEligibility = (
   return { ok: true };
 };
 
-export const BCRA_TEST_CUILS = Object.freeze({
-  APROBADO: "20303948091",
-  DEMASIADOS_ACTIVOS: "20303948092",
-  MORA_ACTIVA: "20303948093",
-  SIN_PRODUCTOS: "20303948094",
-  HISTORIAL_MORA: "20303948095",
-  SIN_DATOS: "20303948096",
-  API_404: "20303948097",
-  API_500: "20303948098",
-  RESPUESTA_SIN_NOMBRE: "20303948099",
-  RESPUESTA_INVALIDA: "20303948100",
-});
+export { BCRA_TEST_CUILS };
 
 const MOCK_BCRA_RESPONSES = Object.freeze({
   [BCRA_TEST_CUILS.APROBADO]: {

@@ -1,7 +1,8 @@
+import { BCRA_TEST_CUILS } from "../../config/bcraTestCuils";
 import React from "react";
 import { act } from "react";
 import { MemoryRouter } from "react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import Report from "../Report";
 import { GlobalLoadingProvider } from "../../components/GlobalLoadingProvider";
@@ -74,6 +75,54 @@ describe("Report page", () => {
 
   afterEach(() => {
     jest.clearAllMocks();
+  });
+
+  it("marks the designated CUIL with or without separators and filters by label", async () => {
+    const rows = buildRows(3);
+    const cuil = BCRA_TEST_CUILS.APROBADO;
+    rows[0].cuil = cuil;
+    rows[1].cuil = cuil.slice(0, 2) + "-" + cuil.slice(2, 10) + "-" + cuil.slice(10);
+    rows[2].cuil = BCRA_TEST_CUILS.DEMASIADOS_ACTIVOS;
+    mockFetchContactsData.mockResolvedValue({ rows, lastDoc: null });
+    renderReport();
+    const table = await screen.findByRole("table");
+    await within(table).findByRole("cell", { name: "Persona 3" });
+    expect(within(table).getAllByText("PRUEBA")).toHaveLength(2);
+    expect(within(table).getByRole("cell", { name: "Persona 3" }).closest("tr")).not.toHaveTextContent("PRUEBA");
+    await userEvent.type(screen.getByPlaceholderText(/Buscar por CUIL/i), "prueba");
+    await waitFor(() => expect(within(table).queryByRole("cell", { name: "Persona 3" })).toBeNull());
+    expect(within(table).getAllByText("PRUEBA")).toHaveLength(2);
+    expect(mockUpdateDoc).not.toHaveBeenCalled();
+  });
+
+  it("exports the test label separately from the original CUIL", async () => {
+    const rows = buildRows(2);
+    rows[0].cuil = BCRA_TEST_CUILS.APROBADO;
+    mockFetchContactsData.mockResolvedValue({ rows, lastDoc: null });
+    renderReport();
+    await screen.findByText("PRUEBA");
+    jest.useFakeTimers();
+    const previousRevoke = URL.revokeObjectURL;
+    URL.revokeObjectURL = jest.fn();
+    const previous = URL.createObjectURL;
+    URL.createObjectURL = jest.fn(() => "blob:local");
+    const click = jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    try {
+      fireEvent.click(screen.getByText("Exportar a CSV"));
+      const reader = new FileReader();
+      const contents = new Promise(resolve => { reader.onload = () => resolve(reader.result); });
+      reader.readAsText(URL.createObjectURL.mock.calls[0][0]);
+      const lines = (await contents).split("\r\n");
+      expect(lines[0]).toMatch(/,etiqueta$/);
+      expect(lines.find(line => line.includes(rows[0].cuil))).toMatch(/,PRUEBA$/);
+      expect(lines.find(line => line.includes(rows[1].cuil))).toMatch(/,$/);
+    } finally {
+      jest.runOnlyPendingTimers();
+      jest.useRealTimers();
+      URL.revokeObjectURL = previousRevoke;
+      click.mockRestore();
+      URL.createObjectURL = previous;
+    }
   });
 
   it("discards only the old report cache and does not persist rows", async () => {

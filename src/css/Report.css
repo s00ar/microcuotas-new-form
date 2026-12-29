@@ -381,3 +381,14 @@ td button:hover {
 .pagination-container span {
   margin: 0 10px;
 }
+
+.report-test-label {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.125rem 0.375rem;
+  border-radius: 0.25rem;
+  background: #ffedb5;
+  color: #693b00;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+}

@@ -1,3 +1,4 @@
+import { BCRA_TEST_CUILS } from "../config/bcraTestCuils";
 import { csvRow, parseDateInput } from "../utils/report";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuthState } from "react-firebase-hooks/auth";
@@ -20,6 +21,9 @@ import {
 } from "../config/solicitud";
 
 import Banner from "../components/Header-Loged";
+
+const reportLabel = (cuil) =>
+  String(cuil ?? "").replace(/[-\s]/g, "") === BCRA_TEST_CUILS.APROBADO ? "PRUEBA" : "";
 
 const normalizeText = (value) => String(value || "").toLowerCase().trim();
 
@@ -328,8 +332,10 @@ const buildClienteDerivedData = (cliente) => {
       ? "Personal"
       : "No especificado";
 
+  const label = reportLabel(cliente.cuil);
   const searchableValues = [
     cliente.cuil,
+    label,
     cliente.nombre,
     cliente.apellido,
     cliente.telefono,
@@ -356,6 +362,7 @@ const buildClienteDerivedData = (cliente) => {
     _timestampLabelWithTime: timestampLabelWithTime,
     _birthDate: birthDate,
     _edad: edad,
+    _reportLabel: label,
     _searchableText: searchableText,
     _resolvedMotivo: resolvedMotivo,
     _normalizedMotivo: normalizedResolvedMotivo,
@@ -794,7 +801,7 @@ export default function Admin() {
     const header = [
       "nombre", "apellido", "cuil", "telefono", "email", "monto", "cuotas", "tipoPrestamo",
       "estado", "motivoRechazo", "motivoRechazoCodigo", "resultadoEvaluacionCodigo",
-      "resultadoEvaluacionDescripcion", "ingresoMensual", "fechaIngreso", "fechaSolicitud",
+      "resultadoEvaluacionDescripcion", "ingresoMensual", "fechaIngreso", "fechaSolicitud", "etiqueta",
     ];
     const csvRows = filteredData.map(e => {
       const fecha = e._timestampDate || firebaseTimestampToDate(e.timestamp);
@@ -803,7 +810,7 @@ export default function Admin() {
         e._tipoPrestamoLabel || e.tipoPrestamo, e.estado, e._resolvedMotivo || e.motivoRechazo,
         e.motivoRechazoCodigo, e.resultadoEvaluacionCodigo,
         normalizeMotivoForReport(e.resultadoEvaluacionDescripcion).text, e.ingresoMensual,
-        e.fechaIngreso, fecha?.toISOString(),
+        e.fechaIngreso, fecha?.toISOString(), e._reportLabel,
       ]);
     });
     const link = document.createElement("a");
@@ -1835,7 +1842,12 @@ export default function Admin() {
                         onClick={(event) => event.stopPropagation()}
                       />
                     </td>
-                    <td>{cliente.cuil || "-"}</td>
+                    <td>
+                      {cliente.cuil || "-"}
+                      {cliente._reportLabel && (
+                        <strong className="report-test-label">{cliente._reportLabel}</strong>
+                      )}
+                    </td>
                     <td>{cliente.nombre || "-"}</td>
                     <td>{cliente.apellido || "-"}</td>
                     <td>{edadVisible}</td>
