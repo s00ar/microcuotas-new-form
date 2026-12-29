@@ -1004,7 +1004,7 @@ function Paso4() {
   const locked = isConfirming || savingRejection || Boolean(rejectionPrompt || retryRejection);
   const retryNotice = retryRejection && (
     <div role="alert">
-      <p>No pudimos confirmar el registro del rechazo. Volvé a intentarlo.</p>
+      <p>No pudimos confirmar el registro del rechazo. UsÃ¡ el botÃ³n Reintentar para volver a guardarlo.</p>
       <button type="button" className="verification__btn"
         onClick={retryRejection.identity ? handleReject : () => saveEvaluation(rejectionPrompt)}>
         Reintentar
@@ -1111,7 +1111,7 @@ function Paso4() {
               {rejectionPrompt.message}
             </p>
             <div className="rejection-modal__actions">
-              {savingRejection ? <span role="status">Guardando…</span> : retryNotice || (
+              {savingRejection ? <span role="status">Guardando...</span> : retryNotice || (
                 <button type="button" className="verification__btn verification__btn--small" onClick={handleRejectionClose}>
                   Cerrar
                 </button>
