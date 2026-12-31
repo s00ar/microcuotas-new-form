@@ -39,7 +39,7 @@ test("envia las verificaciones BCRA aprobadas a Paso5", async () => {
           pathname: "/paso4",
           state: {
             cuil: "20-30394809-1",
-            cuotas: "12",
+            cuotas: 12,
             monto: 100000,
             birthdate: "1990-01-01",
           },
@@ -90,7 +90,7 @@ test("registra el rechazo personal sin ofrecer contacto por tarjeta", async () =
           pathname: "/paso4",
           state: {
             cuil: "11111111111",
-            cuotas: "12",
+            cuotas: 12,
             monto: 100000,
             birthdate: "1990-01-01",
           },
@@ -143,7 +143,7 @@ test.each([
           pathname: "/paso4",
           state: {
             cuil,
-            cuotas: "12",
+            cuotas: 12,
             monto: 100000,
             birthdate: "1990-01-01",
           },
@@ -177,7 +177,7 @@ test.each([
   render(
     <MemoryRouter initialEntries={[{
       pathname: "/paso4",
-      state: { cuil, cuotas: "12", monto: 100000, birthdate: "1990-01-01" },
+      state: { cuil, cuotas: 12, monto: 100000, birthdate: "1990-01-01" },
     }]}>
       <Routes>
         <Route path="/paso4" element={React.createElement(require("../Paso4").default)} />

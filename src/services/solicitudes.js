@@ -1,3 +1,4 @@
+import { validLoan } from "../config/loan";
 import { collection, getDocs, query, where } from "firebase/firestore";
 import { signInAnonymously } from "firebase/auth";
 import { httpsCallable } from "firebase/functions";
@@ -345,6 +346,9 @@ const sanitizePayload = (payload) => {
 };
 
 const saveSolicitud = async (payload) => {
+  if (payload.estado !== SOLICITUD_ESTADOS.RECHAZADA && !validLoan(payload)) {
+    throw new Error("Monto o plazo inválido.");
+  }
   const sanitizedPayload = sanitizePayload(payload);
   await ensureFirestoreAuth();
   try {

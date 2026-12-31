@@ -13,7 +13,7 @@ export default function Options() {
   const navigate = useNavigate()
   const { setWhatsappPhone } = useContactSettings()
   const [form, setForm] = useState({
-    minCuotas: 2,
+    minCuotas: 3,
     maxCuotas: 12,
     minMonto: 50000,
     maxMonto: 500000,
@@ -35,7 +35,10 @@ export default function Options() {
           interesesPorCuota = {},
           whatsappPhone = WHATSAPP_PHONE
         } = await getSimulationParams()
-        setForm({ minCuotas, maxCuotas, minMonto, maxMonto, interesesPorCuota, whatsappPhone })
+        setForm({
+          minCuotas: Number.isInteger(minCuotas) && minCuotas >= 3 && minCuotas <= 12 ? minCuotas : 3,
+          maxCuotas: Number.isInteger(maxCuotas) && maxCuotas >= 3 && maxCuotas <= 12 && maxCuotas >= minCuotas ? maxCuotas : 12,
+          minMonto, maxMonto, interesesPorCuota, whatsappPhone })
       } catch (err) {
         console.error('Error al leer params:', err)
       } finally {
@@ -66,6 +69,11 @@ export default function Options() {
 
   const handleSubmit = async e => {
     e.preventDefault()
+    if (!Number.isInteger(form.minCuotas) || !Number.isInteger(form.maxCuotas) ||
+        form.minCuotas < 3 || form.maxCuotas > 12 || form.minCuotas > form.maxCuotas) {
+      alert("Ingrese un rango de cuotas enteras entre 3 y 12.");
+      return;
+    }
     if (!/^[+]?[0-9() -]+$/.test(String(form.whatsappPhone).trim()) ||
         !/^\d{10,15}$/.test(String(form.whatsappPhone).replace(/\D/g, ""))) {
       alert("Ingrese un número de WhatsApp de 10 a 15 dígitos, incluido el código de país.");
@@ -94,8 +102,8 @@ export default function Options() {
 
   // Construyo el rango de cuotas dinámicamente
   const cuotaRange = Array.from(
-    { length: form.maxCuotas - form.minCuotas + 1 },
-    (_, i) => form.minCuotas + i
+    { length: Math.min(12, form.maxCuotas) - Math.max(3, form.minCuotas) + 1 },
+    (_, i) => Math.max(3, form.minCuotas) + i
   )
 
   return (
@@ -137,7 +145,8 @@ export default function Options() {
               name="minCuotas"
               value={form.minCuotas}
               onChange={handleChange}
-              min="1"
+              min="3"
+              max="12"
               style={{ marginLeft: 8 }}
             />
           </label>
@@ -150,6 +159,7 @@ export default function Options() {
               value={form.maxCuotas}
               onChange={handleChange}
               min={form.minCuotas}
+              max="12"
               style={{ marginLeft: 8 }}
             />
           </label>

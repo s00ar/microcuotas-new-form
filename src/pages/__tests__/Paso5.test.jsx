@@ -44,7 +44,7 @@ describe("Paso5: edad y titularidad", () => {
   const completeContactForm = ({ confirm = true, age = 31, bcraDeudaActualVerificada = true } = {}) => {
     renderPaso5({
       cuil: "20123456789",
-      cuotas: "12",
+      cuotas: 12,
       monto: 100000,
       birthdate: dateForAge(age),
       nombre: "Juan Perez",
@@ -61,7 +61,7 @@ describe("Paso5: edad y titularidad", () => {
   test.each([29, 71])("rechaza una solicitud de %i años", (age) => {
     renderPaso5({
       cuil: "20123456789",
-      cuotas: "12",
+      cuotas: 12,
       monto: 100000,
       birthdate: dateForAge(age),
       nombre: "Juan Perez",
@@ -78,7 +78,7 @@ describe("Paso5: edad y titularidad", () => {
   test("muestra la advertencia y requiere confirmación antes de continuar", () => {
     renderPaso5({
       cuil: "20123456789",
-      cuotas: "12",
+      cuotas: 12,
       monto: 100000,
       birthdate: dateForAge(30),
       nombre: "Juan Perez",
@@ -118,7 +118,7 @@ describe("Paso5: edad y titularidad", () => {
     saveAceptada.mockImplementationOnce(() => new Promise((resolve) => { resolveSave = resolve; }));
     renderPaso5({
       cuil: "20123456789",
-      cuotas: "12",
+      cuotas: 12,
       monto: 100000,
       birthdate: dateForAge(31),
       nombre: "Juan Perez",

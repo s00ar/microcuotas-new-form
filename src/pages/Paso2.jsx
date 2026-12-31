@@ -1,3 +1,4 @@
+import { validLoan } from "../config/loan";
 import "../css/Pasos.css";
 import { useNavigate, useLocation } from "react-router";
 import React, { useEffect, useState } from "react";
@@ -16,7 +17,7 @@ function Paso2() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (cuotas === undefined || monto === undefined) {
+    if (!validLoan({ monto, cuotas })) {
       navigate("/paso1", { replace: true });
     }
   }, [cuotas, monto, navigate]);

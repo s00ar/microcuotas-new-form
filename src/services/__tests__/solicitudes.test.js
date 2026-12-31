@@ -207,7 +207,7 @@ describe("solicitudes service helpers", () => {
       cuil: "20-12345678-9",
       telefono: "(011) 4000-1234",
       email: " DEMO@MAIL.COM ",
-      monto: 50000,
+      monto: 100000,
       cuotas: 12,
     });
     const payload = addDoc.mock.calls[0][1];
@@ -227,7 +227,7 @@ describe("solicitudes service helpers", () => {
       cuil: "20-12345678-9",
       telefono: "1140000000",
       email: "demo@mail.com",
-      monto: 40000,
+      monto: 100000,
       cuotas: 10,
       bcraDeudaActualVerificada: true,
       bcraDeudaHistoricaVerificada: false,
@@ -251,6 +251,8 @@ describe("solicitudes service helpers", () => {
 
     await expect(
       saveAceptada({
+        monto: 250000,
+        cuotas: 3,
         nombre: "Cliente",
         apellido: "Prueba",
         cuil: "20-30394809-1",
@@ -270,6 +272,8 @@ describe("solicitudes service helpers", () => {
 
     await expect(
       savePendiente({
+        monto: 250000,
+        cuotas: 3,
         nombre: "Cliente",
         apellido: "Prueba",
         cuil: "20-30394809-1",
@@ -291,6 +295,8 @@ describe("solicitudes service helpers", () => {
 
     await expect(
       saveAceptada({
+        monto: 250000,
+        cuotas: 3,
         nombre: "Retry",
         apellido: "Flow",
         cuil: "20-12345678-9",
@@ -310,6 +316,8 @@ describe("solicitudes service helpers", () => {
 
     await expect(
       saveSolicitud({
+        monto: 250000,
+        cuotas: 3,
         telefono: "1140000000",
         email: "demo@mail.com",
       })
@@ -324,6 +332,8 @@ describe("solicitudes service helpers", () => {
 
     await expect(
       saveAceptada({
+        monto: 250000,
+        cuotas: 3,
         nombre: "Demo",
         apellido: "Test",
         cuil: "20-12345678-9",
@@ -346,4 +356,8 @@ describe("solicitudes service helpers", () => {
     ).resolves.toBeDefined();
     expect(addDoc).toHaveBeenCalled();
   });
+});
+
+it.each([1, 2, -3, 3.5, 13, "3", null])("impide enviar %p cuotas", async (cuotas) => {
+  await expect(saveSolicitud({ estado: "pendiente", monto: 250000, cuotas })).rejects.toThrow(/plazo/);
 });

@@ -5,6 +5,20 @@
     margin: 0;
     box-sizing: border-box;
 }
+.loan-terms {
+    margin: 1rem auto 0;
+    max-width: 34rem;
+    padding: 1rem;
+    border-radius: 0.75rem;
+    background: #eef6fa;
+    color: #17364b;
+    font-size: 1rem;
+    line-height: 1.5;
+    text-align: left;
+}
+.loan-terms p {
+    margin: 0.4rem 0 0;
+}
 .datos-personales{
     text-align: center;
     padding: 1rem;

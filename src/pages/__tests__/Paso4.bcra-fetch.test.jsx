@@ -56,7 +56,7 @@ describe("Paso4 BCRA fetch handling", () => {
 
     renderPaso4({
       cuil: "20123456789",
-      cuotas: "12",
+      cuotas: 12,
       monto: 100000,
       birthdate: "1990-01-01",
     });
@@ -118,7 +118,7 @@ describe("Paso4 BCRA fetch handling", () => {
 
     renderPaso4({
       cuil: "20123456789",
-      cuotas: "12",
+      cuotas: 12,
       monto: 100000,
       birthdate: "1990-01-01",
     });
@@ -181,7 +181,7 @@ describe("Paso4 BCRA fetch handling", () => {
 
     renderPaso4({
       cuil: "20123456789",
-      cuotas: "12",
+      cuotas: 12,
       monto: 100000,
       birthdate: "1990-01-01",
     });
@@ -237,7 +237,7 @@ describe("Paso4 BCRA fetch handling", () => {
 
     renderPaso4({
       cuil: "20123456789",
-      cuotas: "12",
+      cuotas: 12,
       monto: 100000,
       birthdate: "1990-01-01",
     });
@@ -278,7 +278,7 @@ describe("Paso4 BCRA fetch handling", () => {
 
     renderPaso4({
       cuil: "20123456789",
-      cuotas: "12",
+      cuotas: 12,
       monto: 100000,
       birthdate: "1990-01-01",
     });

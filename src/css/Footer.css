@@ -89,8 +89,8 @@
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.06);
     font-size: 0.76rem;
-    line-height: 1.2;
-    white-space: nowrap;
+    line-height: 1.35;
+    white-space: normal;
 }
 
 .app-footer__company {

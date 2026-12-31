@@ -1,3 +1,4 @@
+import { validLoan, loanTerms, loanExample } from "../config/loan";
 import "../css/Pasos.css";
 import { useLocation, useNavigate } from "react-router";
 import React, { useState } from "react";
@@ -5,8 +6,8 @@ import Banner from "../components/Header";
 import LottieAnim from "../components/LottieAnim";
 
 function initialValue(params, name, min, max, step, fallback) {
-  const raw = params.get(name);
-  if (!raw || !/^\d+$/.test(raw)) return fallback;
+  const [raw, duplicate] = params.getAll(name);
+  if (duplicate !== undefined || !raw || !/^\d+$/.test(raw)) return fallback;
   const value = Number(raw);
   return value >= min && value <= max && (value - min) % step === 0
     ? value
@@ -17,27 +18,28 @@ function Paso1() {
   const navigate = useNavigate();
   const { search } = useLocation();
   const [cuotas, setCuotas] = useState(() =>
-    initialValue(new URLSearchParams(search), "cuotas", 2, 12, 1, 12)
+    initialValue(new URLSearchParams(search), "cuotas", 3, 12, 1, 12)
   );
   const [monto, setMonto] = useState(() =>
     initialValue(new URLSearchParams(search), "monto", 100000, 500000, 5000, 500000)
   );
 
   const handleCuotasChange = (e) => {
-    const newValue = parseInt(e.target.value);
-    if (newValue >= 2 && newValue <= 12) {
+    const newValue = Number(e.target.value);
+    if (validLoan({ monto, cuotas: newValue })) {
       setCuotas(newValue);
     }
   };
 
   const handleMontoChange = (e) => {
-    const newValue = parseInt(e.target.value);
-    if (newValue >= 100000 && newValue <= 500000) {
+    const newValue = Number(e.target.value);
+    if (validLoan({ monto: newValue, cuotas })) {
       setMonto(newValue);
     }
   };
 
   const handleNext = () => {
+    if (!validLoan({ monto, cuotas })) return;
     navigate("/paso2", { state: { cuotas, monto } });
   };
 
@@ -71,12 +73,17 @@ function Paso1() {
               className="verification__input"
               id="cuotas"
               type="range"
-              min="2"
+              min="3"
+              step="1"
               max="12"
               value={cuotas}
               onChange={handleCuotasChange}
               />
               <span>{`Cantidad de cuotas: ${cuotas}`}</span>
+              <section className="loan-terms" aria-label="Condiciones del préstamo">
+                <strong>{loanTerms.join(" · ")}</strong>
+                <p>{loanExample}</p>
+              </section>
           </div>
         </div>
       </div>

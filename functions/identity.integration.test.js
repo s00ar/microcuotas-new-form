@@ -38,6 +38,8 @@ const makeSolicitud = (overrides = {}) => ({
   telefono: "1122334455",
   fechaNacimiento: "1990-05-10",
   estado: "pendiente",
+  cuotas: 12,
+  monto: 250000,
   timestamp: admin.firestore.Timestamp.now(),
   ...overrides,
 });
@@ -217,3 +219,53 @@ test("reintento de rechazo tras fallo y respuesta perdida", skipOptions, async (
     error => error.details?.reason === "recent_cuil"
   );
 });
+
+test("loan limits apply before persistence while rejections remain auditable", skipOptions, async () => {
+  const request = makeSolicitud({ titularidadConfirmada: true });
+  for (const estado of ["pendiente", "aceptada"]) {
+    for (const cuotas of [1, 2, 3.5, -3, 13, "3", null, undefined, true, [3]]) {
+      await assert.rejects(
+        identity.submitSolicitud({ ...request, estado, cuotas }),
+        error => error.details?.reason === "invalid_loan"
+      );
+    }
+    await assert.rejects(
+      identity.submitSolicitud({ ...request, estado, monto: 100001 }),
+      error => error.details?.reason === "invalid_loan"
+    );
+  }
+  assert.equal((await db.collection("clientes").get()).size, 0);
+  await identity.submitSolicitud({ ...request, estado: "rechazada", cuotas: null });
+  const result = await db.collection("clientes").get();
+  assert.equal(result.size, 1);
+  assert.equal(result.docs[0].data().estado, "rechazada");
+});
+
+for (const cuotas of [3, 12]) {
+  test(`preserves amount and ${cuotas} installments through Clientify mapping`, skipOptions, async () => {
+    const { createClientifySyncHandler } = require("./handlers/clientifySync");
+    const { buildClientifyPayload } = require("./services/clientify");
+    await identity.submitSolicitud(makeSolicitud({
+      cuotas, monto: 250000, estado: "aceptada", titularidadConfirmada: true,
+    }));
+    const event = (await db.collection("clientes").get()).docs[0];
+    const handler = createClientifySyncHandler({
+      fieldValue: admin.firestore.FieldValue,
+      configLoader: () => ({
+        enabled: true,
+        fieldIds: { CLIENTIFY_FIELD_MONTO: 102, CLIENTIFY_FIELD_CUOTAS: 103 },
+      }),
+      logger: { info() {}, warn() {}, error() {} },
+      sync: async ({ solicitudId, solicitud, config }) => {
+        const payload = buildClientifyPayload(solicitudId, solicitud, config, { forCreate: true });
+        assert.deepEqual(payload.custom_fields, [
+          { field_id: 102, value: 250000 },
+          { field_id: 103, value: cuotas },
+        ]);
+        return { contactId: 123, attempts: 1, action: "created" };
+      },
+    });
+    await handler(event);
+    assert.equal((await event.ref.get()).data().clientify.status, "success");
+  });
+}

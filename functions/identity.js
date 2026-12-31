@@ -1,3 +1,4 @@
+const { validLoan } = require("./services/loan");
 const functions = require("firebase-functions");
 const admin = require("firebase-admin");
 const crypto = require("crypto");
@@ -143,6 +144,14 @@ const submitSolicitud = async (rawPayload) => {
         { reason: "ownership_not_confirmed" }
       );
     }
+  }
+
+  if (payload.estado !== "rechazada" && !validLoan(payload)) {
+    throw new functions.https.HttpsError(
+      "invalid-argument",
+      "Seleccione un monto permitido y un plazo entero de 3 a 12 cuotas.",
+      { reason: "invalid_loan" }
+    );
   }
 
   const identifiers = identifiersFor(payload);

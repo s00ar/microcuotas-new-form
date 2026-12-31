@@ -27,7 +27,7 @@ test("guarda el telefono normalizado y conserva los parametros de simulacion", a
   await userEvent.clear(phone);
   await userEvent.type(phone, "+54 (9) 11 5555-1234");
   await userEvent.click(screen.getByRole("button", { name: "Guardar Cambios" }));
-  await waitFor(() => expect(mockUpdateSimulationParams).toHaveBeenCalledWith({ minCuotas: 2, maxCuotas: 3, minMonto: 50000, maxMonto: 500000, whatsappPhone: "5491155551234", interesesPorCuota: { 2: 10, 3: 15 } }));
+  await waitFor(() => expect(mockUpdateSimulationParams).toHaveBeenCalledWith({ minCuotas: 3, maxCuotas: 3, minMonto: 50000, maxMonto: 500000, whatsappPhone: "5491155551234", interesesPorCuota: { 2: 10, 3: 15 } }));
   expect(mockSetWhatsappPhone).toHaveBeenCalledWith("5491155551234");
 });
 

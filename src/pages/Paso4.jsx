@@ -1,4 +1,5 @@
 import { BCRA_TEST_CUILS } from "../config/bcraTestCuils";
+import { validLoan } from "../config/loan";
 import "../css/Pasos.css";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -530,13 +531,13 @@ function Paso4() {
   }, [personName]);
 
   useEffect(() => {
-    if (!cuil || cuotas === undefined || monto === undefined || !birthdate) {
+    if (!cuil || !validLoan({ monto, cuotas }) || !birthdate) {
       navigate("/paso1", { replace: true });
     }
   }, [cuil, cuotas, monto, birthdate, navigate]);
 
 	  useEffect(() => {
-	    if (!cuil) {
+	    if (!cuil || !birthdate || !validLoan({ monto, cuotas })) {
 	      return;
 	    }
 	    let isMounted = true;
@@ -832,7 +833,7 @@ function Paso4() {
 	      });
 	      activeControllers.clear();
 	    };
-	  }, [cuil, normalizedCuil, reloadToken]);
+	  }, [cuil, birthdate, monto, cuotas, normalizedCuil, reloadToken]);
 
   const handleRetry = () => {
     if (!isLoading) {

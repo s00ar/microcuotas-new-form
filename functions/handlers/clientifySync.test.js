@@ -160,3 +160,22 @@ test("duplicate delivery skips a solicitud already synchronized", async () => {
   assert.equal(syncCalled, false);
   assert.equal(fixture.writes.length, 0);
 });
+
+for (const terms of [{ monto: 250000, cuotas: 2 }, { monto: 50000, cuotas: 6 }]) {
+  test("replays historical terms " + JSON.stringify(terms), async () => {
+    const fixture = createSnapshot({ ...terms, estado: "pendiente", clientify: { attempts: 1, status: "error" } });
+    const handler = createClientifySyncHandler({
+      fieldValue,
+      logger,
+      configLoader: () => enabledConfig,
+      sync: async ({ solicitud, onAttempt }) => {
+        assert.deepEqual({ monto: solicitud.monto, cuotas: solicitud.cuotas }, terms);
+        await onAttempt(1);
+        return { contactId: 123, attempts: 1, action: "updated" };
+      },
+    });
+    await handler(fixture.snapshot);
+    assert.equal(fixture.state.clientify.status, "success");
+    assert.equal(fixture.state.clientify.attempts, 2);
+  });
+}

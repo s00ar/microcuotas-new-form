@@ -1,3 +1,4 @@
+import { validLoan } from "../config/loan";
 // src/pages/Paso3.jsx
 import "../css/Pasos.css";
 import { useNavigate, useLocation } from "react-router";
@@ -18,7 +19,7 @@ function Paso3() {
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
-    if (cuotas === undefined || monto === undefined || !birthdate) {
+    if (!validLoan({ monto, cuotas }) || !birthdate) {
       navigate("/paso1", { replace: true });
     }
   }, [cuotas, monto, birthdate, navigate]);

@@ -252,7 +252,7 @@ const getSimulationParams = async () => {
 
   if (!snap.exists()) {
     return {
-      minCuotas: 2,
+      minCuotas: 3,
       maxCuotas: 12,
       minMonto: 50000,
       maxMonto: 500000,

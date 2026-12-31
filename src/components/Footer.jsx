@@ -2,14 +2,7 @@ import React from "react";
 import "../css/Footer.css";
 import { useContactSettings } from "./ContactSettingsProvider";
 
-const loanMetrics = [
-  "Plazo: 1 a 12 meses",
-  "TNA: 266,50% + IVA",
-  "CFTNA de ejemplo: 322,47%",
-  "TEA: 1.009,74% + IVA",
-  "CFTEA de ejemplo: 1.639,43% (IVA incluido)",
-  "Sin gastos adicionales",
-];
+import { loanTerms, loanExample } from "../config/loan";
 
 const legalLinks = [
   {
@@ -40,7 +33,7 @@ const FooterBar = () => {
   return (
   <footer className="app-footer">
     <span className="app-footer__version" aria-label="Version de la aplicacion">
-      v4.3.5
+      v4.3.6
     </span>
     <section
       className="app-footer__content"
@@ -56,7 +49,7 @@ const FooterBar = () => {
         </div>
 
         <ul className="app-footer__metrics" aria-label="Condiciones del prestamo">
-          {loanMetrics.map((metric) => (
+          {[...loanTerms, loanExample].map((metric) => (
             <li key={metric}>{metric}</li>
           ))}
         </ul>
@@ -64,8 +57,9 @@ const FooterBar = () => {
 
       <div className="app-footer__bottom">
         <p className="app-footer__company">
-          Micro Cuotas es la division de Prestamos para Consumo de TIENDA
-          FINANCIERA SRL.
+          Microcuotas es una marca comercial de Viviana Emilce Katz, CUIT 27-20095810-7.
+          <br />Alejandro Amilcar Suarez, CUIT 20-31652024-4.
+          <br />Domicilio común: Belgrano 75, primer piso, Morón, Provincia de Buenos Aires.
         </p>
 
         <nav className="app-footer__links" aria-label="Documentacion legal">

@@ -22,7 +22,7 @@ const dateForAge = (age) => {
 };
 
 const renderPaso2 = () => {
-  const initialEntries = [{ pathname: "/paso2", state: { cuotas: "12", monto: 100000 } }];
+  const initialEntries = [{ pathname: "/paso2", state: { cuotas: 12, monto: 100000 } }];
   return render(
     <MemoryRouter initialEntries={initialEntries}>
       <Paso2 />

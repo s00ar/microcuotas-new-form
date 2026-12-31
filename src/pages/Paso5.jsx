@@ -1,3 +1,4 @@
+import { validLoan } from "../config/loan";
 import "../css/Pasos.css";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -103,10 +104,10 @@ function Paso5() {
   const { nombre, apellido } = useMemo(() => splitFullName(fullName), [fullName]);
 
   useEffect(() => {
-    if (!cuil) {
+    if (!cuil || !validLoan({ monto, cuotas })) {
       navigate("/paso1", { replace: true });
     }
-  }, [cuil, navigate]);
+  }, [cuil, monto, cuotas, navigate]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();

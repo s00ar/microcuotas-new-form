@@ -34,14 +34,23 @@ test("inicializa desde la URL y envía los valores seleccionados al paso siguien
 });
 
 test.each([
+  ["/?monto=250000&cuotas=12", "250000", "12"],
+  ["/?monto=250000&cuotas=3.0", "250000", "12"],
+  ["/?monto=250000&monto=100000&cuotas=3", "500000", "3"],
+  ["/?cuotas=5&cuotas=2", "500000", "12"],
+  ["/?cuotas=1", "500000", "12"],
+  ["/?cuotas=-4", "500000", "12"],
+  ["/?cuotas=3.5", "500000", "12"],
+  ["/?cuotas=11", "500000", "11"],
   ["/paso1", "500000", "12"],
-  ["/?monto=100000&cuotas=2", "100000", "2"],
+  ["/?monto=100000&cuotas=2", "100000", "12"],
   ["/?monto=130001&cuotas=13", "500000", "12"],
   ["/?monto=abc&cuotas=3x", "500000", "12"],
   ["/?monto=350000&cuotas=", "350000", "12"],
 ])("valida los parámetros de %s", (url, expectedMonto, expectedCuotas) => {
   renderForm(url);
   const [monto, cuotas] = screen.getAllByRole("slider");
+  expect(cuotas).toHaveAttribute("min", "3");
   expect(monto).toHaveValue(expectedMonto);
   expect(cuotas).toHaveValue(expectedCuotas);
 });
