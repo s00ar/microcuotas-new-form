@@ -58,8 +58,7 @@ const FooterBar = () => {
       <div className="app-footer__bottom">
         <p className="app-footer__company">
           Microcuotas es una marca comercial de Viviana Emilce Katz, CUIT 27-20095810-7.
-          <br />Alejandro Amilcar Suarez, CUIT 20-31652024-4.
-          <br />Domicilio común: Belgrano 75, primer piso, Morón, Provincia de Buenos Aires.
+          <br />Domicilio: Belgrano 75, primer piso, Morón, Provincia de Buenos Aires.
         </p>
 
         <nav className="app-footer__links" aria-label="Documentacion legal">
