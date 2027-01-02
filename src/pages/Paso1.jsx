@@ -83,6 +83,8 @@ function Paso1() {
               <section className="loan-terms" aria-label="Condiciones del préstamo">
                 <strong>{loanTerms.join(" · ")}</strong>
                 <p>{loanExample}</p>
+                <p>Microcuotas es una marca comercial de Viviana Emilce Katz, CUIT 27-20095810-7.</p>
+                <p>Domicilio: Belgrano 75, primer piso, Morón, Provincia de Buenos Aires.</p>
               </section>
           </div>
         </div>
